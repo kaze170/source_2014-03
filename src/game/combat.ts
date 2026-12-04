@@ -871,7 +871,9 @@ export function updateEnemyAI(
     e.stateTimer += dt;
     e.body.velAlong *= Math.pow(0.08, dt);
     lineMap.stepPhysics(e.body, dt);
-    if (e.stateTimer >= 0.05 && e.deathFade === 1) {
+    // Original NPCUnitDieReq applies EXP/ED the same frame the kill lands —
+    // do not wait for the death anim, or CT_GAME can rank before the last kill pays out.
+    if (e.deathFade === 1) {
       onDropLoot(e.body.pos, e.arch.isBoss, e);
       e.deathFade = 0.99;
     }
