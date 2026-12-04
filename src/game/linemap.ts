@@ -1,7 +1,7 @@
 // Faithful 3D Curved-Track LineMap Physics Engine (ported from KTDXLIB/KTDGLineMap.cpp)
 // Drives player, NPCs, and monsters along Elsword's genuine 3D *_LineMap.lua segments!
 
-import { LineSegment3D, ParsedLineMap } from "../formats/luajit.ts";
+import { LineSegment3D, ParsedLineMap, StartPosInfo } from "../formats/luajit.ts";
 import { Vec3, clamp, lerp } from "../core/math.ts";
 
 export interface RuntimeSegment extends LineSegment3D {
@@ -30,6 +30,9 @@ export class LineMapRuntime {
   readonly startLineIndex: number;
   readonly minX: number;
   readonly maxX: number;
+  /** AddStartPos keyed map (START_POS values are keys, not push indices). */
+  readonly startByKey: Map<number, StartPosInfo>;
+  readonly teamStarts: StartPosInfo[];
 
   constructor(data: ParsedLineMap) {
     this.segments = data.segments
@@ -83,10 +86,20 @@ export class LineMapRuntime {
     this.minX = Number.isFinite(minX) ? minX : -1000;
     this.maxX = Number.isFinite(maxX) ? maxX : 2000;
 
-    const rawStart = data.startPositions[0] ?? this.segments[0]?.start ?? { x: 0, y: 0, z: 0 };
+    this.startByKey = data.startByKey;
+    this.teamStarts = data.teamStarts;
+    // Player default: red-team start index 0 (InitPosition(true, 0) → GetRedTeamStartPosition(0))
+    const team0 = data.teamStarts[0]?.pos;
+    const keyed1 = data.startByKey.get(1)?.pos;
+    const rawStart = team0 ?? keyed1 ?? this.segments[0]?.start ?? { x: 0, y: 0, z: 0 };
     const snap = this.findNearestGround(rawStart);
     this.startPos = snap.pos;
     this.startLineIndex = snap.lineIndex;
+  }
+
+  /** C++ GetStartPosition(key): map lookup on AddStartPos keys (START_POS values). */
+  getStartPosition(key: number): StartPosInfo | undefined {
+    return this.startByKey.get(key);
   }
 
   createBodyAtStart(isRight = true): LineBodyState {
@@ -97,6 +110,59 @@ export class LineMapRuntime {
       t: this.projectParam(seg, this.startPos),
       grounded: true,
       isRight,
+      velAlong: 0,
+      velY: 0,
+      yawRad: seg ? seg.yawRad : 0,
+      jumpsLeft: 2,
+    };
+  }
+
+  /**
+   * Place a unit at AddStartPos key (NPC InitPosition(false, startPosIndex) →
+   * GetStartPosition + GetStartLineIndex + GetStartRight, then land-snap).
+   */
+  createBodyAtStartPos(key: number, isRight?: boolean): LineBodyState {
+    const info = this.startByKey.get(key);
+    if (!info) {
+      // Missing key → same fallback as C++ returning D3DXVECTOR3(0,0,0): snap from origin
+      console.warn(`[linemap] AddStartPos key ${key} not found`);
+      return this.createBodyAtStart(isRight ?? false);
+    }
+    const snap = this.findNearestGround(info.pos);
+    const lineIdx = info.lineIndex >= 0 && info.lineIndex < this.segments.length
+      ? info.lineIndex
+      : snap.lineIndex;
+    const seg = this.segments[lineIdx] ?? this.segments[0];
+    const pos = snap.pos;
+    const right = isRight ?? info.isRight;
+    return {
+      pos: { ...pos },
+      lineIndex: lineIdx,
+      t: this.projectParam(seg, pos),
+      grounded: true,
+      isRight: right,
+      velAlong: 0,
+      velY: 0,
+      yawRad: seg ? seg.yawRad : 0,
+      jumpsLeft: 2,
+    };
+  }
+
+  /** Player red-team start at vector index (InitPosition(true, startPosIndex)). */
+  createBodyAtTeamStart(index = 0, isRight?: boolean): LineBodyState {
+    const info = this.teamStarts[index] ?? this.teamStarts[0];
+    if (!info) return this.createBodyAtStart(isRight ?? true);
+    const snap = this.findNearestGround(info.pos);
+    const lineIdx = info.lineIndex >= 0 && info.lineIndex < this.segments.length
+      ? info.lineIndex
+      : snap.lineIndex;
+    const seg = this.segments[lineIdx] ?? this.segments[0];
+    return {
+      pos: { ...snap.pos },
+      lineIndex: lineIdx,
+      t: this.projectParam(seg, snap.pos),
+      grounded: true,
+      isRight: isRight ?? info.isRight,
       velAlong: 0,
       velY: 0,
       yawRad: seg ? seg.yawRad : 0,

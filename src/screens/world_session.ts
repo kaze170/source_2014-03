@@ -45,52 +45,101 @@ interface VillageNpc {
   companionActor: SkinnedActor3D;
 }
 
-type DungeonDifficulty = "normal" | "hard" | "veryhard";
+type DungeonDifficulty = "normal";
 
+/** El Tree only has Normal (Dungeon_Ruben_El_Tree_Normal.lua). */
 const DIFF_META: Record<DungeonDifficulty, { label: string; hpMult: number; atkMult: number; rewardMult: number; color: string }> = {
   normal: { label: "普通 NORMAL ★", hpMult: 1.0, atkMult: 1.0, rewardMult: 1.0, color: "#4ade80" },
-  hard: { label: "困難 HARD ★★", hpMult: 1.45, atkMult: 1.25, rewardMult: 1.5, color: "#fbbf24" },
-  veryhard: { label: "專家 VERY HARD ★★★", hpMult: 1.95, atkMult: 1.5, rewardMult: 2.2, color: "#f87171" },
 };
 
-const DUNGEON_STAGES = [
+/** NPC_UNIT_ID → RUBEN_MONSTERS key. */
+type NpcArchKey = keyof typeof RUBEN_MONSTERS;
+
+interface ElTreeNpcSpawn {
+  npcId: number;
+  archKey: NpcArchKey;
+  /** AddStartPos key from START_POS table (not a ratio). */
+  startPos: number;
+  /** CLEAR_COND0 NPC_ID — stage clears when this npc dies. */
+  clearTarget?: boolean;
+  /** Gate (625): WAIT_INVINCIBLE until LiveActiveNPCNum()==0. */
+  isGate?: boolean;
+  /** Decorative gate post (626) — not a clear target. */
+  isGatePost?: boolean;
+}
+
+interface ElTreeStageDef {
+  titleZh: string;
+  worldLua: string;
+  lineLua: string;
+  bgm: string;
+  /** From Dungeon_Ruben_El_Tree_Normal.lua STAGE_LIST NPC_GROUP. */
+  npcs: ElTreeNpcSpawn[];
+  /** CT_STAGE next index, or -1 for CT_GAME (dungeon clear). */
+  nextStage: number;
+  isBossStage: boolean;
+}
+
+/** Authoritative roster from /tmp/eltree_full.json (STAGE_LIST). */
+const DUNGEON_STAGES: ElTreeStageDef[] = [
   {
     titleZh: "艾爾之樹 · 第一區 (森林入口)",
     worldLua: "Ruben_El_Tree_Stage1.lua",
     lineLua: "Ruben_El_Tree_Stage1_LineMap.lua",
     bgm: "music034_stage.ogg",
-    spawns: [
-      { key: "chicken", ratio: 0.24 },
-      { key: "chicken", ratio: 0.33 },
-      { key: "thief_thin_zero", ratio: 0.47 },
-      { key: "chicken", ratio: 0.61 },
-      { key: "thief_thin_zero", ratio: 0.73 },
-      { key: "chicken", ratio: 0.85 },
-    ] as { key: keyof typeof RUBEN_MONSTERS; ratio: number }[],
+    // STAGE0: 201@2,3,7,9; 618@5,6; 625@12; 626@12 — CLEAR kill {625} → CT_STAGE
+    npcs: [
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 2 },
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 3 },
+      { npcId: 618, archKey: "chicken", startPos: 5 },
+      { npcId: 618, archKey: "chicken", startPos: 6 },
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 7 },
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 9 },
+      { npcId: 625, archKey: "thief_thin_zero", startPos: 12, clearTarget: true, isGate: true },
+      { npcId: 626, archKey: "thief_thin_zero", startPos: 12, isGatePost: true },
+    ],
+    nextStage: 1,
+    isBossStage: false,
   },
   {
     titleZh: "艾爾之樹 · 第二區 (精靈浮島)",
     worldLua: "Ruben_El_Tree_Stage2.lua",
     lineLua: "Ruben_El_Tree_Stage2_LineMap.lua",
     bgm: "music034_stage.ogg",
-    spawns: [
-      { key: "benders_thief", ratio: 0.22 },
-      { key: "chicken_female", ratio: 0.34 },
-      { key: "benders_thief", ratio: 0.48 },
-      { key: "chicken_female", ratio: 0.60 },
-      { key: "benders_thief", ratio: 0.73 },
-      { key: "chicken_female", ratio: 0.85 },
-    ] as { key: keyof typeof RUBEN_MONSTERS; ratio: number }[],
+    // STAGE1: 632@2; 618@6,13,24,37,44,46; 201@7,19,20,31; 625@42; 626@42
+    npcs: [
+      { npcId: 632, archKey: "chicken_female", startPos: 2 },
+      { npcId: 618, archKey: "chicken", startPos: 6 },
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 7 },
+      { npcId: 618, archKey: "chicken", startPos: 13 },
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 19 },
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 20 },
+      { npcId: 618, archKey: "chicken", startPos: 24 },
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 31 },
+      { npcId: 618, archKey: "chicken", startPos: 37 },
+      { npcId: 618, archKey: "chicken", startPos: 44 },
+      { npcId: 618, archKey: "chicken", startPos: 46 },
+      { npcId: 625, archKey: "thief_thin_zero", startPos: 42, clearTarget: true, isGate: true },
+      { npcId: 626, archKey: "thief_thin_zero", startPos: 42, isGatePost: true },
+    ],
+    nextStage: 2,
+    isBossStage: false,
   },
   {
     titleZh: "艾爾之樹 · 首領決戰 (班德斯巢穴)",
     worldLua: "Ruben_El_Tree_Stage_Boss.lua",
     lineLua: "Ruben_El_Tree_Stage_Boss_LineMap.lua",
     bgm: "music006_boss.ogg",
-    spawns: [
-      { key: "giant_pporu", ratio: 0.44 },
-      { key: "benders", ratio: 0.76 },
-    ] as { key: keyof typeof RUBEN_MONSTERS; ratio: number }[],
+    // STAGE2: boss 5@16; 201@11,20; CHEST 20@6 — CLEAR kill {134} → CT_GAME
+    // 134 (giant pporu) is CreateNPCReq-summoned by Benders (CREATED_NPC_DROP_TIMES 2).
+    npcs: [
+      { npcId: 5, archKey: "benders", startPos: 16 },
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 11 },
+      { npcId: 201, archKey: "thief_thin_zero", startPos: 20 },
+      { npcId: 134, archKey: "giant_pporu", startPos: 16, clearTarget: true },
+    ],
+    nextStage: -1,
+    isBossStage: true,
   },
 ];
 
@@ -109,6 +158,9 @@ export class WorldSessionScreen {
   private stageTime = 0;
   private totalDungeonTime = 0;
   private stageCleared = false;
+  private stageClearTimer = -1;
+  private stageHadClearTarget = false;
+  private stageClearSpawned = false;
   private dungeonCleared = false;
   private bossWarningTimer = 0;
 
@@ -150,13 +202,11 @@ export class WorldSessionScreen {
     beads?: HTMLElement;
     lvlBadge?: HTMLElement;
     edText?: HTMLElement;
-    stageLabel?: HTMLElement;
     bossWrap?: HTMLElement;
     bossName?: HTMLElement;
     bossFill?: HTMLElement;
     bossHpText?: HTMLElement;
     comboWrap?: HTMLElement;
-    goBanner?: HTMLElement;
     bossWarn?: HTMLElement;
     worldLayer?: HTMLElement;
     cutInLayer?: HTMLElement;
@@ -261,9 +311,6 @@ export class WorldSessionScreen {
 
     this.rebuildSkillIconsDom();
     this.renderModalDom();
-    if (this.domRefs.stageLabel) {
-      this.domRefs.stageLabel.textContent = "🏰 魔奇村莊 RUBEN VILLAGE · 安全城鎮";
-    }
   }
 
   private startDungeon(diff: DungeonDifficulty) {
@@ -285,6 +332,7 @@ export class WorldSessionScreen {
     this.stageIndex = idx;
     this.stageTime = 0;
     this.stageCleared = false;
+    this.stageClearTimer = -1;
     this.enemies = [];
     this.vfxList = [];
     this.dmgList = [];
@@ -295,42 +343,105 @@ export class WorldSessionScreen {
     this.stageWorld = new StageWorld3D(this.assets, this.renderer, st.worldLua, st.lineLua);
     this.audio.playBgm(st.bgm, true);
 
+    // Player: red-team start index 0 — InitPosition(true, 0) → GetRedTeamStartPosition(0)
     if (resetPlayer || !this.player) {
       this.player = new CombatPlayer(this.assets, this.renderer, this.stageWorld.lineMap, this.profile);
     } else {
-      this.player.body = this.stageWorld.lineMap.createBodyAtStart(true);
       this.player.state = "locomotion";
       this.player.mp = Math.min(this.player.maxMp, this.player.mp + 65);
     }
-    this.player.body = this.stageWorld.lineMap.createBodyAtRatio(0.08, true);
-
-    const gBody = this.stageWorld.lineMap.createBodyAtRatio(0.95, false);
-    this.gatePos = gBody.pos;
-    this.gateYaw = gBody.yawRad;
+    this.player.body = this.stageWorld.lineMap.createBodyAtTeamStart(0, true);
 
     const dm = DIFF_META[this.difficulty];
-    for (const sp of st.spawns) {
-      // One bad roster asset must not abort the whole stage (spawn loop throw also kills the rAF tick).
+    let gateSpawn: { pos: { x: number; y: number; z: number }; yaw: number } | null = null;
+    this.stageHadClearTarget = st.npcs.some((n) => n.clearTarget === true);
+    this.stageClearSpawned = false;
+
+    for (const sp of st.npcs) {
       try {
-        const e = spawnStageEnemy(this.nextUid++, sp.key, sp.ratio, this.assets, this.renderer, this.stageWorld.lineMap);
+        // Gate post 626: decorative — not an enemy unit
+        if (sp.isGatePost) {
+          const body = this.stageWorld.lineMap.createBodyAtStartPos(sp.startPos, false);
+          if (!gateSpawn) gateSpawn = { pos: { ...body.pos }, yaw: body.yawRad };
+          continue;
+        }
+        const isGate = sp.isGate === true;
+        const e = spawnStageEnemy(
+          this.nextUid++,
+          sp.archKey,
+          sp.startPos,
+          this.assets,
+          this.renderer,
+          this.stageWorld.lineMap,
+          {
+            npcId: sp.npcId,
+            // CF: gate stays WAIT_INVINCIBLE while LiveActiveNPCNum() != 0
+            invincible: isGate,
+          },
+        );
         e.maxHp = Math.round(e.maxHp * dm.hpMult);
         e.hp = e.maxHp;
         e.arch = { ...e.arch, atk: Math.round(e.arch.atk * dm.atkMult) };
+        if (isGate) {
+          // Gate does not chase — CF gate is a static obstacle until opened
+          e.arch = { ...e.arch, moveSpeed: 0, attackRange: 0 };
+          e.body = this.stageWorld.lineMap.createBodyAtStartPos(sp.startPos, false);
+          gateSpawn = { pos: { ...e.body.pos }, yaw: e.body.yawRad };
+        }
         this.enemies.push(e);
+        if (sp.clearTarget) this.stageClearSpawned = true;
       } catch (err) {
-        console.error(`spawn failed for ${sp.key}:`, err);
+        console.error(`spawn failed npc ${sp.npcId}/${sp.archKey}@${sp.startPos}:`, err);
       }
     }
 
-    if (idx === DUNGEON_STAGES.length - 1) {
+    // Fallback gate marker if only gate mesh is used without enemy (village path keeps ratio)
+    if (gateSpawn) {
+      this.gatePos = gateSpawn.pos;
+      this.gateYaw = gateSpawn.yaw;
+    } else {
+      const gBody = this.stageWorld.lineMap.createBodyAtRatio(0.95, false);
+      this.gatePos = gBody.pos;
+      this.gateYaw = gBody.yawRad;
+    }
+
+    if (st.isBossStage) {
       this.bossWarningTimer = 2.4;
       this.audio.playSkillCast(3);
     } else {
       this.bossWarningTimer = 0;
     }
+  }
 
-    if (this.domRefs.stageLabel) {
-      this.domRefs.stageLabel.textContent = `⚔ ${st.titleZh} (${idx + 1}/${DUNGEON_STAGES.length}) · ${dm.label}`;
+  /**
+   * Original clear-check (X2DungeonSubStage): CC_KILL_NPC_TYPE on CLEAR_COND NPC_ID.
+   * Stage0/1 clear when gate 625 dies; Stage2 when 134 dies → CT_GAME.
+   * No player walk-to-portal (that was self-invented).
+   */
+  private checkSubStageClear() {
+    if (this.stageCleared || this.stageClearTimer >= 0 || !this.stageHadClearTarget) return;
+    const st = DUNGEON_STAGES[this.stageIndex];
+    const clearId = st.npcs.find((n) => n.clearTarget)?.npcId;
+    if (clearId === undefined) return;
+    // originalCount guard: if clear target never spawned this stage, never clear
+    if (!this.stageClearSpawned) return;
+    // Still alive?
+    if (this.enemies.some((e) => e.npcId === clearId && e.state !== "dead")) return;
+
+    this.stageCleared = true;
+    this.stageClearTimer = 0.85; // original delay before CT_STAGE / CT_GAME
+  }
+
+  /** Gate CF: while LiveActiveNPCNum()!=0 gate stays invincible; ==0 → open. */
+  private updateGateInvincibility() {
+    const liveActive = this.enemies.filter(
+      (e) => e.state !== "dead" && e.npcId !== undefined && e.npcId !== 625 && e.npcId !== 626,
+    ).length;
+    for (const e of this.enemies) {
+      if (e.npcId === 625 && e.invincible && liveActive === 0 && e.state !== "dead") {
+        e.invincible = false;
+        this.audio.playSkillCast(2);
+      }
     }
   }
 
@@ -370,9 +481,6 @@ export class WorldSessionScreen {
 
         <!-- Top-Right Stage Title & Action Buttons -->
         <div style="position:absolute; top:14px; right:16px; display:flex; flex-direction:column; align-items:flex-end; gap:8px;">
-          <div id="hud-stage-label" style="background:rgba(8,18,40,0.85); border:1px solid rgba(125,211,252,0.45); border-radius:8px; padding:6px 14px; font-size:13px; font-weight:800; color:#e0f2fe; box-shadow:0 4px 12px rgba(0,0,0,0.5);">
-            魔奇村莊
-          </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
             <button id="btn-open-map" class="els-btn els-btn-crimson" style="padding:6px 12px; font-size:12px;">⚔ 副本開始 (M)</button>
             <button id="btn-open-inv" class="els-btn els-btn-gold" style="padding:6px 12px; font-size:12px;">🎒 裝備時裝 (I)</button>
@@ -400,13 +508,6 @@ export class WorldSessionScreen {
             <div style="font-size:42px; font-weight:900; letter-spacing:6px; color:#fecaca; text-shadow:0 0 20px #ef4444;">⚠ WARNING ⚠</div>
             <div style="font-size:20px; font-weight:900; color:#fde047; margin-top:4px;">首領登場 · 巨斧盜賊頭目「班德斯 BENDERS」</div>
           </div>
-        </div>
-
-        <div id="hud-go-banner" style="display:none; position:absolute; right:38px; top:22%; pointer-events:none; text-align:right;">
-          <div style="font-size:52px; font-weight:900; font-style:italic; color:#4ade80; text-shadow:0 0 22px #22c55e, 0 4px 10px #000;">
-            GO!! ➔
-          </div>
-          <div style="font-size:13px; font-weight:800; color:#dcfce7; text-shadow:0 2px 5px #000;">前往右側艾爾傳送門進入下一區</div>
         </div>
 
         <!-- Combo Counter -->
@@ -456,13 +557,11 @@ export class WorldSessionScreen {
     this.domRefs.beads = this.overlay.querySelector("#hud-beads") as HTMLElement;
     this.domRefs.lvlBadge = this.overlay.querySelector("#hud-lvl") as HTMLElement;
     this.domRefs.edText = this.overlay.querySelector("#hud-ed") as HTMLElement;
-    this.domRefs.stageLabel = this.overlay.querySelector("#hud-stage-label") as HTMLElement;
     this.domRefs.bossWrap = this.overlay.querySelector("#hud-boss-wrap") as HTMLElement;
     this.domRefs.bossName = this.overlay.querySelector("#hud-boss-name") as HTMLElement;
     this.domRefs.bossFill = this.overlay.querySelector("#hud-boss-fill") as HTMLElement;
     this.domRefs.bossHpText = this.overlay.querySelector("#hud-boss-hp") as HTMLElement;
     this.domRefs.comboWrap = this.overlay.querySelector("#hud-combo") as HTMLElement;
-    this.domRefs.goBanner = this.overlay.querySelector("#hud-go-banner") as HTMLElement;
     this.domRefs.bossWarn = this.overlay.querySelector("#hud-boss-warn") as HTMLElement;
     this.domRefs.cutInLayer = this.overlay.querySelector("#els-cutin-layer") as HTMLElement;
     this.domRefs.modalLayer = this.overlay.querySelector("#els-modal-layer") as HTMLElement;
@@ -554,22 +653,6 @@ export class WorldSessionScreen {
     });
   }
 
-  private triggerSkillCutIn(sk: SkillDef, cutInTex: string) {
-    this.freezeEnemiesTimer = 0.36;
-    const layer = this.domRefs.cutInLayer;
-    if (!layer) return;
-    const url = this.assets.getTextureDataUrl(cutInTex);
-    layer.style.display = "block";
-    layer.innerHTML = `
-      <div class="els-cutin-streak"></div>
-      ${url ? `<img class="els-cutin-img" src="${url}" />` : ""}
-      <div class="els-cutin-title">${sk.nameZh} <span style="font-size:20px; color:#bae6fd;">${sk.nameEn}</span></div>
-    `;
-    setTimeout(() => {
-      layer.style.display = "none";
-    }, 860);
-  }
-
   private renderModalDom() {
     const ml = this.domRefs.modalLayer;
     if (!ml) return;
@@ -602,20 +685,12 @@ export class WorldSessionScreen {
                 </div>
               </div>
 
-              <div style="font-size:13px; font-weight:800; color:#fde047; margin-bottom:8px;">選擇副本難度：</div>
-              <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:18px;">
-                ${(["normal", "hard", "veryhard"] as DungeonDifficulty[])
-                  .map((d) => {
-                    const m = DIFF_META[d];
-                    const active = this.difficulty === d;
-                    return `
-                      <div class="els-channel-item ${active ? "active" : ""}" data-diff="${d}" style="flex-direction:column; align-items:flex-start; gap:4px; padding:12px;">
-                        <div style="font-size:14px; font-weight:900; color:${m.color};">${m.label}</div>
-                        <div style="font-size:11.5px; color:#dbeafe;">怪物強度 x${m.hpMult} · 經驗/ED 獎勵 x${m.rewardMult}</div>
-                      </div>
-                    `;
-                  })
-                  .join("")}
+              <div style="font-size:13px; font-weight:800; color:#fde047; margin-bottom:8px;">難度：</div>
+              <div style="display:grid; grid-template-columns:1fr; gap:10px; margin-bottom:18px;">
+                <div class="els-channel-item active" style="flex-direction:column; align-items:flex-start; gap:4px; padding:12px;">
+                  <div style="font-size:14px; font-weight:900; color:#4ade80;">普通 NORMAL ★</div>
+                  <div style="font-size:11.5px; color:#dbeafe;">艾爾之樹僅開放一般難度 (Dungeon_Ruben_El_Tree_Normal)</div>
+                </div>
               </div>
 
               <div style="display:flex; justify-content:flex-end; gap:10px;">
@@ -630,13 +705,6 @@ export class WorldSessionScreen {
       ml.querySelector("#modal-close")?.addEventListener("click", () => {
         this.activeModal = "none";
         this.renderModalDom();
-      });
-      ml.querySelectorAll<HTMLElement>("[data-diff]").forEach((el) => {
-        el.addEventListener("click", () => {
-          this.difficulty = el.dataset.diff as DungeonDifficulty;
-          this.audio.playUiClick(820);
-          this.renderModalDom();
-        });
       });
       ml.querySelector("#btn-launch-dg")?.addEventListener("click", () => {
         this.audio.playSkillCast(3);
@@ -964,6 +1032,22 @@ export class WorldSessionScreen {
     }
   }
 
+  private triggerSkillCutIn(sk: SkillDef, cutInTex: string) {
+    this.freezeEnemiesTimer = 0.36;
+    const layer = this.domRefs.cutInLayer;
+    if (!layer) return;
+    const url = this.assets.getTextureDataUrl(cutInTex);
+    layer.style.display = "block";
+    layer.innerHTML = `
+      <div class="els-cutin-streak"></div>
+      ${url ? `<img class="els-cutin-img" src="${url}" />` : ""}
+      <div class="els-cutin-title">${sk.nameZh} <span style="font-size:20px; color:#bae6fd;">${sk.nameEn}</span></div>
+    `;
+    setTimeout(() => {
+      layer.style.display = "none";
+    }, 860);
+  }
+
   private spawnMonsterLoot(pos: Vec3, isBoss: boolean) {
     const count = isBoss ? 10 : 3;
     for (let i = 0; i < count; i++) {
@@ -1127,35 +1211,36 @@ export class WorldSessionScreen {
       }
       this.lootList = this.lootList.filter((l) => !l.collected && l.age < 18);
 
-      // Stage Clear / Dungeon Clear Transition!
-      if (!this.stageCleared && aliveCount === 0) {
-        this.stageCleared = true;
-        if (this.stageIndex === DUNGEON_STAGES.length - 1) {
-          // BOSS DEFEATED -> DUNGEON CLEAR!!
-          this.dungeonCleared = true;
-          const dm = DIFF_META[this.difficulty];
-          this.profile.ed += Math.round((1200 + this.player.maxCombo * 25) * dm.rewardMult);
-          this.profile.level++;
-          if (this.profile.questStep === 1) this.profile.questStep = 2;
-          this.audio.playBgm("musicwin.ogg", false);
-          this.player.actor.recordSlash = false;
-          this.player.actor.play(["LobbyWin", "Wait"], true, 1.0, 0.1, true);
-          setTimeout(() => {
-            this.activeModal = "clearResult";
-            this.renderModalDom();
-          }, 1150);
-        } else {
-          this.audio.playSkillCast(2);
-        }
-      }
+      // Gate CF open + original clear-check (kill CLEAR_COND NPC)
+      this.updateGateInvincibility();
+      this.checkSubStageClear();
 
-      // Advance through unlocked Stage Gate!
-      if (this.stageCleared && !this.dungeonCleared && this.stageIndex + 1 < DUNGEON_STAGES.length) {
-        const gDist = Math.hypot(this.player.body.pos.x - this.gatePos.x, this.player.body.pos.z - this.gatePos.z);
-        if (gDist < 115) {
-          this.audio.playSkillCast(1);
-          this.loadDungeonStage(this.stageIndex + 1, false);
-          return;
+      // CT_STAGE / CT_GAME after clear delay (original ClearSubStage → DungeonStageLoadReq)
+      if (this.stageCleared && this.stageClearTimer >= 0 && !this.dungeonCleared) {
+        this.stageClearTimer -= dt;
+        if (this.stageClearTimer <= 0) {
+          this.stageClearTimer = -1;
+          const st = DUNGEON_STAGES[this.stageIndex];
+          if (st.nextStage < 0) {
+            // CT_GAME = 4 — dungeon clear
+            this.dungeonCleared = true;
+            const dm = DIFF_META[this.difficulty];
+            this.profile.ed += Math.round((1200 + this.player.maxCombo * 25) * dm.rewardMult);
+            this.profile.level++;
+            if (this.profile.questStep === 1) this.profile.questStep = 2;
+            this.audio.playBgm("musicwin.ogg", false);
+            this.player.actor.recordSlash = false;
+            this.player.actor.play(["LobbyWin", "Wait"], true, 1.0, 0.1, true);
+            setTimeout(() => {
+              this.activeModal = "clearResult";
+              this.renderModalDom();
+            }, 1150);
+          } else {
+            // CT_STAGE = 1 — load next sub-stage immediately (no portal walk)
+            this.audio.playSkillCast(1);
+            this.loadDungeonStage(st.nextStage, false);
+            return;
+          }
         }
       }
     }
@@ -1200,8 +1285,9 @@ export class WorldSessionScreen {
     this.renderer.beginFrame();
     this.stageWorld.submitToRenderer(this.renderer, finalEye);
 
-    // Submit 3D El_Tree_Gate.x Portal!
-    if (this.gateParts.length > 0 && !(this.mode === "dungeon" && this.stageIndex === DUNGEON_STAGES.length - 1)) {
+    // Village dungeon-entry portal only (original F-tag interaction).
+    // Dungeon gates are NPC 625 at START_POS — no ring/pillar markers.
+    if (this.gateParts.length > 0 && this.mode === "village") {
       const gateModel = buildKtdgMatrix(
         this.gatePos,
         { x: 0, y: (-this.gateYaw * 180) / Math.PI, z: 0 },
@@ -1218,13 +1304,6 @@ export class WorldSessionScreen {
           alphaBlend: false,
           unlit: false,
         });
-      }
-      const openCol: [number, number, number, number] = this.stageCleared
-        ? [0.25, 0.95, 0.68, 0.85]
-        : [1.0, 0.25, 0.25, 0.72];
-      this.renderer.addGroundRing(this.gatePos, 85 + Math.sin(this.elapsed * 4) * 8, openCol);
-      if (this.stageCleared) {
-        this.renderer.addPillar(this.gatePos, 48, 210, [0.28, 0.88, 1.0, 0.55]);
       }
     }
 
@@ -1331,14 +1410,7 @@ export class WorldSessionScreen {
       r.bossWarn.style.display = this.bossWarningTimer > 0 ? "flex" : "none";
     }
 
-    if (r.goBanner) {
-      const showGo =
-        this.mode === "dungeon" &&
-        this.stageCleared &&
-        !this.dungeonCleared &&
-        this.stageIndex + 1 < DUNGEON_STAGES.length;
-      r.goBanner.style.display = showGo ? "block" : "none";
-    }
+    // No GO banner — original advances via CT_STAGE immediately after clear delay.
 
     // Combo Counter
     if (r.comboWrap) {
@@ -1390,8 +1462,8 @@ export class WorldSessionScreen {
           parts.push(`
             <div class="els-tag3d els-click" data-click-gate="1" style="left:${gSc.x.toFixed(1)}px; top:${gSc.y.toFixed(1)}px; cursor:pointer;">
               <div style="background:rgba(127,29,29,0.9); border:1.5px solid #fde047; border-radius:8px; padding:4px 12px;">
-                <div style="font-size:13px; font-weight:900; color:#fde047;">⚔ 艾爾之樹 副本傳送門</div>
-                <div style="font-size:10.5px; color:#fecaca;">${nearG ? "按 [F] 選擇難度出發！" : "向右前進或點擊進入"}</div>
+                <div style="font-size:13px; font-weight:900; color:#fde047;">⚔ 艾爾之樹 副本入口</div>
+                <div style="font-size:10.5px; color:#fecaca;">${nearG ? "按 [F] 進入副本" : "向右前進或點擊進入"}</div>
               </div>
             </div>
           `);

@@ -188,6 +188,10 @@ export const RUBEN_MONSTERS: Record<string, MonsterArchetype> = {
 export interface EnemyUnit {
   uid: number;
   arch: MonsterArchetype;
+  /** Original CX2UnitManager NPC_UNIT_ID (625=GATE, 134=PPORU, …). */
+  npcId?: number;
+  /** Gate WAIT_INVINCIBLE until LiveActiveNPCNum()==0 (CF rule). */
+  invincible?: boolean;
   actor: SkinnedActor3D;
   body: LineBodyState;
   hp: number;
@@ -662,6 +666,8 @@ export class CombatPlayer {
     onDamageNumber: (d: FloatingDamage) => void,
     onSpawnVfx: (v: ActiveVfxInstance) => void,
   ) {
+    // Gate WAIT_INVINCIBLE until LiveActiveNPCNum()==0 (CF_STAGE0_SUB0_TRIGGER0)
+    if (e.invincible) return;
     e.hp = Math.max(0, e.hp - dmg);
     e.flashTimer = 0.14;
     this.totalDamageDealt += dmg;
@@ -779,10 +785,11 @@ export class CombatPlayer {
 export function spawnStageEnemy(
   uid: number,
   archKey: keyof typeof RUBEN_MONSTERS,
-  ratioOnMap: number,
+  startPosKey: number,
   assets: AssetManager,
   renderer: Renderer3D,
   lineMap: LineMapRuntime,
+  opts?: { npcId?: number; invincible?: boolean; startRight?: boolean },
 ): EnemyUnit {
   const arch = RUBEN_MONSTERS[archKey];
   const equip: EquipSetMap = arch.weapon
@@ -798,10 +805,13 @@ export function spawnStageEnemy(
       }
     : {};
   const actor = new SkinnedActor3D(assets, renderer, arch.ksm, [], equip);
-  const body = lineMap.createBodyAtRatio(ratioOnMap, false);
+  // START_POS is an AddStartPos key (not a ratio along the map)
+  const body = lineMap.createBodyAtStartPos(startPosKey, opts?.startRight ?? false);
   return {
     uid,
     arch,
+    npcId: opts?.npcId,
+    invincible: opts?.invincible ?? false,
     actor,
     body,
     hp: arch.maxHp,

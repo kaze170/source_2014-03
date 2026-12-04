@@ -637,10 +637,21 @@ export interface LineMapCameraPreset {
   focusUnit: boolean;
 }
 
+/** One AddStartPos entry: keyed map lookup (C++ m_mapStartInfo[key]). */
+export interface StartPosInfo {
+  key: number;
+  pos: Vec3;
+  isRight: boolean;
+  lineIndex: number;
+}
+
 export interface ParsedLineMap {
   landHeight: number;
   segments: LineSegment3D[];
-  startPositions: Vec3[];
+  /** Red-team starts from SetTeamStartPos (player InitPosition(true, i) uses index i). */
+  teamStarts: StartPosInfo[];
+  /** AddStartPos keyed by explicit key (NPC START_POS → GetStartPosition(key)). */
+  startByKey: Map<number, StartPosInfo>;
   cameras: LineMapCameraPreset[];
 }
 
@@ -648,18 +659,36 @@ export function parseLineMapLua(bytecode: Uint8Array): ParsedLineMap {
   const proto = loadLuaJitChunk(bytecode);
   let landHeight = 0;
   const segments: LineSegment3D[] = [];
-  const startPositions: Vec3[] = [];
+  const teamStarts: StartPosInfo[] = [];
+  const startByKey = new Map<number, StartPosInfo>();
   const cameras: LineMapCameraPreset[] = [];
 
   const g_pLineMap = {
     __method: (name: string, _self: any, ...args: any[]) => {
       if (name === "SetLandHeight") {
         landHeight = Number(args[0] ?? 0);
-      } else if (name === "AddStartPos" || name === "SetTeamStartPos") {
-        for (const a of args) {
-          if (a && typeof a === "object" && "x" in a && "y" in a) {
-            startPositions.push({ x: Number(a.x), y: Number(a.y), z: Number(a.z ?? 0) });
-          }
+      } else if (name === "SetTeamStartPos") {
+        // SetTeamStartPos(bRed, pos, bRight, iLineIndex) — push into red-team vector
+        const pos = args[1];
+        if (pos && typeof pos === "object" && "x" in pos && "y" in pos) {
+          teamStarts.push({
+            key: teamStarts.length,
+            pos: { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z ?? 0) },
+            isRight: Boolean(args[2]),
+            lineIndex: Number(args[3] ?? 0),
+          });
+        }
+      } else if (name === "AddStartPos") {
+        // AddStartPos(key, pos, bRight, iLineIndex) — map[key] = info (keys start at 1)
+        const key = Number(args[0]);
+        const pos = args[1];
+        if (Number.isFinite(key) && pos && typeof pos === "object" && "x" in pos && "y" in pos) {
+          startByKey.set(key, {
+            key,
+            pos: { x: Number(pos.x), y: Number(pos.y), z: Number(pos.z ?? 0) },
+            isRight: Boolean(args[2]),
+            lineIndex: Number(args[3] ?? 0),
+          });
         }
       } else if (name === "AddCameraData_LUA") {
         const t = args[0] ?? {};
@@ -699,5 +728,5 @@ export function parseLineMapLua(bytecode: Uint8Array): ParsedLineMap {
 
   runLuaJitProto(proto, env);
   segments.sort((a, b) => a.lineNum - b.lineNum);
-  return { landHeight, segments, startPositions, cameras };
+  return { landHeight, segments, teamStarts, startByKey, cameras };
 }

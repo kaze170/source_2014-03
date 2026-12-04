@@ -170,11 +170,8 @@ export class TitleAndLobbyScreen {
               </div>
 
               <div style="display:flex; gap:10px; margin-top:12px;">
-                <button id="btn-enter-lobby" class="els-btn els-btn-gold" style="flex:1; padding:12px 16px; font-size:15px;">
+                <button id="btn-enter-lobby" class="els-btn els-btn-gold" style="width:100%; padding:12px 16px; font-size:15px;">
                   進入角色選擇 (Enter)
-                </button>
-                <button id="btn-quick-dungeon" class="els-btn els-btn-crimson" style="padding:12px 14px; font-size:13px;" title="直接以艾索德進入艾爾之樹 3D 副本">
-                  速戰副本
                 </button>
               </div>
             </div>
@@ -199,11 +196,6 @@ export class TitleAndLobbyScreen {
     this.overlay.querySelector("#btn-enter-lobby")?.addEventListener("click", () => {
       this.audio.playUiClick(880);
       this.enterCharSelect();
-    });
-
-    this.overlay.querySelector("#btn-quick-dungeon")?.addEventListener("click", () => {
-      this.audio.playSkillCast(2);
-      this.onEnterWorld("dungeon");
     });
   }
 
@@ -326,9 +318,6 @@ export class TitleAndLobbyScreen {
               <button id="btn-start-village" class="els-btn els-btn-gold" style="width:100%; padding:12px; font-size:15px;">
                 🏰 進入魔奇村莊 (Enter)
               </button>
-              <button id="btn-start-dungeon" class="els-btn els-btn-crimson" style="width:100%; padding:10px; font-size:13.5px;">
-                ⚔ 直接挑戰「艾爾之樹」3D 副本
-              </button>
             </div>
           </div>
         </div>
@@ -397,11 +386,6 @@ export class TitleAndLobbyScreen {
     this.overlay.querySelector("#btn-start-village")?.addEventListener("click", () => {
       this.audio.playSkillCast(2);
       this.onEnterWorld("village");
-    });
-
-    this.overlay.querySelector("#btn-start-dungeon")?.addEventListener("click", () => {
-      this.audio.playSkillCast(3);
-      this.onEnterWorld("dungeon");
     });
   }
 
