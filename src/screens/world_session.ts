@@ -1337,6 +1337,12 @@ export class WorldSessionScreen {
       let aliveCount = 0;
       for (const e of this.enemies) {
         if (e.state !== "dead") aliveCount++;
+        // CT_GAME ends combat — living enemies freeze (no AI/attacks); dead ones finish fade.
+        if (this.dungeonCleared && e.state !== "dead") {
+          e.body.velAlong = 0;
+          e.actor.update(enemyDt, e.body.pos, e.body.isRight ? e.body.yawRad : e.body.yawRad + Math.PI, e.arch.scale, true);
+          continue;
+        }
         updateEnemyAI(
           e,
           enemyDt,
