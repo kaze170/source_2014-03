@@ -66,6 +66,8 @@ interface ElTreeNpcSpawn {
   isGate?: boolean;
   /** Decorative gate post (626) — not a clear target. */
   isGatePost?: boolean;
+  /** Spawned by boss START CF, not the static NPC_GROUP roster. */
+  isSummoned?: boolean;
 }
 
 interface ElTreeStageDef {
@@ -136,7 +138,9 @@ const DUNGEON_STAGES: ElTreeStageDef[] = [
       { npcId: 5, archKey: "benders", startPos: 16 },
       { npcId: 201, archKey: "thief_thin_zero", startPos: 11 },
       { npcId: 201, archKey: "thief_thin_zero", startPos: 20 },
-      { npcId: 134, archKey: "giant_pporu", startPos: 16, clearTarget: true },
+      // 134 not listed — Benders START summons it (see loadDungeonStage boss branch);
+      // keep clearTarget here so checkSubStageClear can resolve clearId.
+      { npcId: 134, archKey: "giant_pporu", startPos: 16, clearTarget: true, isSummoned: true },
     ],
     nextStage: -1,
     isBossStage: true,
@@ -359,6 +363,8 @@ export class WorldSessionScreen {
 
     for (const sp of st.npcs) {
       try {
+        // Summoned mid-fight (Benders START) — handled after the roster loop
+        if (sp.isSummoned) continue;
         // Gate post 626: decorative — not an enemy unit
         if (sp.isGatePost) {
           const body = this.stageWorld.lineMap.createBodyAtStartPos(sp.startPos, false);
@@ -405,7 +411,30 @@ export class WorldSessionScreen {
       this.gateYaw = gBody.yawRad;
     }
 
+    // Benders START_STATE → BENDERS_START_START_FUNC: CreateNPCReq_LUA2(134, delay 0.01).
+    // 134 is NOT in NPC_GROUP; it is summoned when the boss fight begins.
     if (st.isBossStage) {
+      const summon = st.npcs.find((n) => n.clearTarget === true && n.npcId === 134);
+      if (summon && !this.enemies.some((e) => e.npcId === 134)) {
+        try {
+          const e = spawnStageEnemy(
+            this.nextUid++,
+            summon.archKey,
+            summon.startPos,
+            this.assets,
+            this.renderer,
+            this.stageWorld.lineMap,
+            { npcId: summon.npcId },
+          );
+          e.maxHp = Math.round(e.maxHp * dm.hpMult);
+          e.hp = e.maxHp;
+          e.arch = { ...e.arch, atk: Math.round(e.arch.atk * dm.atkMult) };
+          this.enemies.push(e);
+          this.stageClearSpawned = true;
+        } catch (err) {
+          console.error("summon 134 failed:", err);
+        }
+      }
       this.bossWarningTimer = 2.4;
       this.audio.playSkillCast(3);
     } else {
@@ -429,7 +458,9 @@ export class WorldSessionScreen {
     if (this.enemies.some((e) => e.npcId === clearId && e.state !== "dead")) return;
 
     this.stageCleared = true;
-    this.stageClearTimer = 0.85; // original delay before CT_STAGE / CT_GAME
+    // DELAY_TIME_CLEAR_SUB_STAGE absent from El Tree CLEAR_COND → C++ default 0.0f:
+    // ClearSubStage fires the same frame the kill condition is met.
+    this.stageClearTimer = 0;
   }
 
   /** Gate CF: while LiveActiveNPCNum()!=0 gate stays invincible; ==0 → open. */
