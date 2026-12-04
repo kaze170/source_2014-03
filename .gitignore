@@ -1,1 +1,7 @@
 /.svn
+node_modules/
+dist/
+.cache/
+public/koms/
+public/music/
+shots/

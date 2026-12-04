@@ -1,0 +1,19 @@
+{
+  "name": "els-reborn",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Elsword (2014-03 HK client) reimagined in TypeScript + Bun + WebGPU",
+  "scripts": {
+    "dev": "bun run tools/dev.ts",
+    "build": "bun run tools/build.ts",
+    "extract": "bun run tools/extract.ts"
+  },
+  "devDependencies": {
+    "@sparticuz/chromium": "^158.0.0",
+    "@webgpu/types": "^0.1.52",
+    "electron": "^45.6.1",
+    "playwright-core": "^1.65.2",
+    "typescript": "7.1.0-beta"
+  }
+}

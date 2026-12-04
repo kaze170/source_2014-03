@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>wgpu test</title></head>
+<body style="margin:0;background:#222">
+<canvas id="c" width="320" height="200"></canvas>
+<script>
+window.__result = (async () => {
+  if (!navigator.gpu) return { gpu: false };
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) return { adapter: false };
+  const device = await adapter.requestDevice();
+  let deviceLost = null;
+  device.lost.then(i => { deviceLost = i.message; });
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("webgpu");
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  ctx.configure({ device, format, alphaMode: "opaque" });
+  for (let frame = 0; frame < 5; frame++) {
+    const enc = device.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: [{
+      view: ctx.getCurrentTexture().createView(),
+      clearValue: { r: 0.1, g: 0.5, b: 0.9, a: 1 },
+      loadOp: "clear", storeOp: "store",
+    }]});
+    pass.end();
+    device.queue.submit([enc.finish()]);
+    await new Promise(r => setTimeout(r, 100));
+    if (deviceLost) break;
+  }
+  let avg = null;
+  try {
+    const off = document.createElement("canvas"); off.width = 8; off.height = 8;
+    const c2 = off.getContext("2d"); c2.drawImage(canvas, 0, 0, 8, 8);
+    const d = c2.getImageData(0, 0, 8, 8).data;
+    let r=0,g=0,b=0; for (let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];}
+    avg = [Math.round(r/64), Math.round(g/64), Math.round(b/64)];
+  } catch(e) { avg = String(e); }
+  return { adapter: true, deviceLost, avg, format };
+})();
+</script>
+</body></html>
