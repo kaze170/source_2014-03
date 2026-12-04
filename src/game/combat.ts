@@ -6,6 +6,7 @@ import { Renderer3D } from "../engine/renderer3d.ts";
 import { Input } from "../core/input.ts";
 import { Vec3, clamp, lerp } from "../core/math.ts";
 import { LineBodyState, LineMapRuntime } from "./linemap.ts";
+import { bankComboScore } from "./dungeon_progress.ts";
 import {
   ELSWORD_AVATAR_PRESETS,
   EquipSetMap,
@@ -254,6 +255,22 @@ export class CombatPlayer {
   comboDecayTimer = 0;
   totalDamageDealt = 0;
   damageTaken = 0;
+  /** Original ComboManager ComboScoreFull (banked on combo break: ceil(n/5)*n). */
+  comboScoreFull = 0;
+  /** m_TechPointFull — skill TECH_POINT / damage techPoint accumulation. */
+  techScoreFull = 0;
+  /** GetTotalRecoveryHP — HP restored during the run (potions etc). */
+  totalRecoveryHP = 0;
+  /** Unique skill kinds used (GetUsingKindOfSkill). */
+  readonly skillsUsed = new Set<number>();
+  /** Run kill weights for rank monster weight. */
+  killNormal = 0;
+  killMiddleBoss = 0;
+  killBoss = 0;
+  /** Run EXP offered from kills (m_iRewardEXP). */
+  runExp = 0;
+  /** ED coins collected from floor during the run (m_iCollectedED). */
+  runEdCollected = 0;
 
   cutInTex = "";
   slashColor: [number, number, number, number];
@@ -331,7 +348,11 @@ export class CombatPlayer {
 
     if (this.comboDecayTimer > 0) {
       this.comboDecayTimer -= dt;
-      if (this.comboDecayTimer <= 0) this.comboCount = 0;
+      if (this.comboDecayTimer <= 0) {
+        // X2ComboManager: on combo interval end, ComboScoreFull += ceil(n/5)*n
+        this.comboScoreFull += bankComboScore(this.comboCount);
+        this.comboCount = 0;
+      }
     }
 
     // Quick-slot Potions (1 = HP, 2 = MP, 3 = Awakening)
@@ -339,7 +360,9 @@ export class CombatPlayer {
       if (input.pressed("Digit1") && profile.hpPotions > 0 && this.hp < this.maxHp) {
         profile.hpPotions--;
         const heal = Math.round(this.maxHp * 0.45);
+        const before = this.hp;
         this.hp = Math.min(this.maxHp, this.hp + heal);
+        this.totalRecoveryHP += this.hp - before;
         this.potionCooldown = 1.2;
         audio.playUiClick(880);
         onDamageNumber({ worldPos: { ...this.body.pos, y: this.body.pos.y + 110 }, amount: heal, crit: false, isPlayerHurt: false, isHeal: true, age: 0, maxAge: 0.9 });
@@ -395,6 +418,7 @@ export class CombatPlayer {
             this.skillCooldowns[si] = sk.cooldown;
             this.state = "skill";
             this.activeSkill = sk;
+            this.skillsUsed.add(si);
             this.skillTicksFired = 0;
             this.superArmorTimer = 1.4;
             this.invulnTimer = 1.1;
@@ -674,6 +698,9 @@ export class CombatPlayer {
     this.comboCount++;
     this.maxCombo = Math.max(this.maxCombo, this.comboCount);
     this.comboDecayTimer = 3.8;
+    if (this.state === "skill" && this.activeSkill) {
+      this.techScoreFull += 15 + this.activeSkill.hits * 5;
+    }
     audio.playHitImpact(crit);
 
     onDamageNumber({
@@ -835,7 +862,7 @@ export function updateEnemyAI(
   onDamageNumber: (d: FloatingDamage) => void,
   onHitStop: (sec: number, shake: number) => void,
   onSpawnVfx: (v: ActiveVfxInstance) => void,
-  onDropLoot: (pos: Vec3, isBoss: boolean) => void,
+  onDropLoot: (pos: Vec3, isBoss: boolean, enemy?: EnemyUnit) => void,
 ) {
   e.flashTimer = Math.max(0, e.flashTimer - dt);
   e.attackCooldown = Math.max(0, e.attackCooldown - dt);
@@ -845,7 +872,7 @@ export function updateEnemyAI(
     e.body.velAlong *= Math.pow(0.08, dt);
     lineMap.stepPhysics(e.body, dt);
     if (e.stateTimer >= 0.05 && e.deathFade === 1) {
-      onDropLoot(e.body.pos, e.arch.isBoss);
+      onDropLoot(e.body.pos, e.arch.isBoss, e);
       e.deathFade = 0.99;
     }
     if (e.stateTimer > 0.55) {

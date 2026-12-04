@@ -33,6 +33,18 @@ import {
   spawnStageEnemy,
   updateEnemyAI,
 } from "../game/combat.ts";
+import {
+  EL_TREE_DUNGEON_ID,
+  bankComboScore,
+  RANK_NAME,
+  applyExp,
+  clearBonusExp,
+  computeDungeonRanks,
+  getNpcKillReward,
+} from "../game/dungeon_progress.ts";
+
+// overall rank comes from computeDungeonRanks(...).total (ResultData_new thresholds)
+
 import { StageWorld3D, buildKtdgMatrix } from "../game/world3d.ts";
 
 interface VillageNpc {
@@ -161,6 +173,18 @@ export class WorldSessionScreen {
   private stageIndex = 0;
   private stageTime = 0;
   private totalDungeonTime = 0;
+  /** Snapshot of original-style ranks + rewards at CT_GAME. */
+  private lastRunResult: {
+    ranks: ReturnType<typeof computeDungeonRanks>;
+    edGained: number;
+    expGained: number;
+    clearBonus: number;
+    rankBonus: number;
+    levelBefore: number;
+    levelAfter: number;
+    oldExp: number;
+    newExp: number;
+  } | null = null;
   private stageCleared = false;
   private stageClearTimer = -1;
   private stageHadClearTarget = false;
@@ -317,6 +341,85 @@ export class WorldSessionScreen {
     this.renderModalDom();
   }
 
+  private resetRunTelemetry() {
+    const p = this.player;
+    if (!p) return;
+    p.comboScoreFull = 0;
+    p.techScoreFull = 0;
+    p.totalRecoveryHP = 0;
+    p.skillsUsed.clear();
+    p.killNormal = 0;
+    p.killMiddleBoss = 0;
+    p.killBoss = 0;
+    p.runExp = 0;
+    p.runEdCollected = 0;
+    p.totalDamageDealt = 0;
+    p.damageTaken = 0;
+    p.maxCombo = 0;
+    p.comboCount = 0;
+  }
+
+  /** CT_GAME path: original ranks + clear/rank EXP on run EXP (ResultProcess :2054-2063). */
+  private completeDungeon() {
+    const p = this.player;
+    if (!p) {
+      this.activeModal = "clearResult";
+      this.renderModalDom();
+      return;
+    }
+    const runExp = p.runExp;
+    if (p.comboCount > 0) {
+      p.comboScoreFull += bankComboScore(p.comboCount);
+      p.comboCount = 0;
+    }
+    const ranks = computeDungeonRanks({
+      dungeonIdAndDiff: EL_TREE_DUNGEON_ID,
+      playSec: this.totalDungeonTime,
+      comboScore: p.comboScoreFull,
+      techScore: p.techScoreFull,
+      skillsUsed: p.skillsUsed.size,
+      totalGivenDamage: p.totalDamageDealt,
+      totalAttackedDamage: p.damageTaken,
+      totalRecoveryHP: p.totalRecoveryHP,
+      baseHP: p.maxHp,
+      kills: {
+        normal: p.killNormal,
+        lowElite: 0,
+        highElite: 0,
+        middleBoss: p.killMiddleBoss,
+        boss: p.killBoss,
+      },
+    });
+    // ResultProcess :2060/:2063 — both bonuses use run EXP (m_nEXP), not each other.
+    const clearBonus = clearBonusExp(runExp); // floor(runExp * 0.3)
+    const rankBonus = Math.floor(runExp * ranks.rankBonusRate); // rate already capped 0.15
+    const levelBefore = this.profile.level;
+    const oldExp = this.profile.exp;
+    if (clearBonus > 0) {
+      const ap = applyExp(this.profile.exp, clearBonus);
+      this.profile.exp = ap.exp;
+      this.profile.level = ap.level;
+    }
+    if (rankBonus > 0) {
+      const ap = applyExp(this.profile.exp, rankBonus);
+      this.profile.exp = ap.exp;
+      this.profile.level = ap.level;
+    }
+    const edGained = p.runEdCollected; // coins already credited on pickup
+    this.lastRunResult = {
+      ranks,
+      edGained,
+      expGained: clearBonus + rankBonus,
+      clearBonus,
+      rankBonus,
+      levelBefore,
+      levelAfter: this.profile.level,
+      oldExp,
+      newExp: this.profile.exp,
+    };
+    // Rewards applied; CT_GAME caller plays win pose then opens the modal.
+  }
+
   private startDungeon(diff: DungeonDifficulty) {
     this.mode = "dungeon";
     this.difficulty = diff;
@@ -325,9 +428,11 @@ export class WorldSessionScreen {
     this.totalDungeonTime = 0;
     this.dungeonCleared = false;
     this.npcs = [];
+    this.lastRunResult = null;
 
     // Create fresh CombatPlayer & load Stage 1
     this.loadDungeonStage(0, true);
+    this.resetRunTelemetry();
     this.rebuildSkillIconsDom();
     this.renderModalDom();
   }
@@ -849,15 +954,15 @@ export class WorldSessionScreen {
                 ? "「年輕的冒險者啊！盜賊<b>班德斯</b>剛剛搶走了魔奇村神聖的艾爾結晶，逃往東邊的<b>艾爾之樹</b>了！拜託你前往奪回結晶！」"
                 : qStep === 1
                   ? "「前往村莊最右側的傳送門（或按下 <b>M</b>）挑戰<b>1-1 艾爾之樹</b>，擊敗第三區的頭目班德斯吧！」"
-                  : "「太感謝你了！艾爾之樹重獲光明，請收下這份魔奇村守護者獎勵！」"
+                  : "「太感謝你了！艾爾之樹重獲光明！」"
             }
           </div>
           <div style="display:flex; gap:10px;">
             ${
               qStep === 0
-                ? `<button id="npc-quest-accept" class="els-btn els-btn-gold">📜 接受史詩任務 (+500 ED 預付補給)</button>`
+                ? `<button id="npc-quest-accept" class="els-btn els-btn-gold">📜 接受史詩任務</button>`
                 : qStep >= 2
-                  ? `<button id="npc-quest-reward" class="els-btn els-btn-gold">🏆 領取守護者賞金 (+2,000 ED & 等級提升!)</button>`
+                  ? `<button id="npc-quest-reward" class="els-btn els-btn-gold">🏆 回報任務完成</button>`
                   : `<button id="npc-go-dg" class="els-btn els-btn-crimson">⚔ 立即前往艾爾之樹副本</button>`
             }
           </div>
@@ -868,9 +973,9 @@ export class WorldSessionScreen {
             「歡迎光臨魔奇武器與鍊金商店！出發副本前別忘了補充生命與魔力藥水喔！」(持有：<b style="color:#fde047;">${this.profile.ed} ED</b>)
           </div>
           <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px;">
-            <button class="els-btn" data-buy="hp">🧪 生命藥水 x3<br/><span style="font-size:11px; color:#fde047;">150 ED</span></button>
-            <button class="els-btn" data-buy="mp">💧 魔力藥水 x3<br/><span style="font-size:11px; color:#fde047;">150 ED</span></button>
-            <button class="els-btn" data-buy="awk">🔥 覺醒秘藥 x2<br/><span style="font-size:11px; color:#fde047;">250 ED</span></button>
+            <div class="els-btn" style="opacity:.45; cursor:not-allowed;">🧪 生命藥水<br/><span style="font-size:11px;">價格待 ItemTemplet</span></div>
+            <div class="els-btn" style="opacity:.45; cursor:not-allowed;">💧 魔力藥水<br/><span style="font-size:11px;">價格待 ItemTemplet</span></div>
+            <div class="els-btn" style="opacity:.45; cursor:not-allowed;">🔥 覺醒秘藥<br/><span style="font-size:11px;">價格待 ItemTemplet</span></div>
           </div>
           <button id="npc-open-wardrobe" class="els-btn els-btn-gold" style="width:100%;">✨ 開啟 3D 晉級時裝與武器換裝間</button>
         `;
@@ -882,7 +987,7 @@ export class WorldSessionScreen {
             2. 魔力達 100/200/300 時按 <b>A / S / D / C</b> 施放無敵必殺技！<br/>
             3. 按下 <b>Ctrl</b> 引爆艾爾覺醒珠，攻擊力提升 30%！」
           </div>
-          <button id="npc-full-buff" class="els-btn els-btn-gold">⚡ 接受騎士團祝福 (HP/MP 全滿 + 3 顆覺醒珠!)</button>
+          <button id="npc-full-buff" class="els-btn els-btn-gold">📖 完成連段教學講解</button>
         `;
       } else {
         bodyHtml = `
@@ -891,7 +996,7 @@ export class WorldSessionScreen {
           </div>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <button id="npc-cobo-gift" class="els-btn els-btn-gold" ${this.coboGiftClaimed ? "disabled style='opacity:0.5;'" : ""}>
-              🎁 ${this.coboGiftClaimed ? "已領取科保支援箱" : "領取科保支援箱 (+2,500 ED & 藥水組)"}
+              💬 ${this.coboGiftClaimed ? "已聽完科保說明" : "聽取科保公司說明"}
             </button>
             <button id="npc-open-wardrobe" class="els-btn">👥 切換角色 / 3D 時裝</button>
           </div>
@@ -925,15 +1030,13 @@ export class WorldSessionScreen {
         this.renderModalDom();
       });
       ml.querySelector("#npc-quest-accept")?.addEventListener("click", () => {
+        // Original village dialogue grants no free ED — quest flags only.
         this.profile.questStep = 1;
-        this.profile.ed += 500;
         this.audio.playSkillCast(2);
         this.renderModalDom();
       });
       ml.querySelector("#npc-quest-reward")?.addEventListener("click", () => {
-        this.profile.questStep = 1;
-        this.profile.ed += 2000;
-        this.profile.level++;
+        this.profile.questStep = 2;
         this.audio.playSkillCast(3);
         this.renderModalDom();
       });
@@ -941,27 +1044,12 @@ export class WorldSessionScreen {
         this.activeModal = "dungeonMap";
         this.renderModalDom();
       });
-      ml.querySelectorAll<HTMLElement>("[data-buy]").forEach((el) => {
-        el.addEventListener("click", () => {
-          const kind = el.dataset.buy!;
-          const cost = kind === "awk" ? 250 : 150;
-          if (this.profile.ed < cost) return;
-          this.profile.ed -= cost;
-          if (kind === "hp") this.profile.hpPotions += 3;
-          else if (kind === "mp") this.profile.mpPotions += 3;
-          else this.profile.awakenPotions += 2;
-          this.audio.playUiClick(950);
-          this.renderModalDom();
-        });
-      });
       ml.querySelector("#npc-open-wardrobe")?.addEventListener("click", () => {
         this.activeModal = "inventory";
         this.renderModalDom();
       });
       ml.querySelector("#npc-full-buff")?.addEventListener("click", () => {
-        this.player.hp = this.player.maxHp;
-        this.player.mp = this.player.maxMp;
-        this.player.awakenBeads = 3;
+        // Tutorial text only — no free full heal / awaken beads (self-invented).
         this.audio.playSkillCast(3);
         this.activeModal = "none";
         this.renderModalDom();
@@ -969,9 +1057,7 @@ export class WorldSessionScreen {
       ml.querySelector("#npc-cobo-gift")?.addEventListener("click", () => {
         if (this.coboGiftClaimed) return;
         this.coboGiftClaimed = true;
-        this.profile.ed += 2500;
-        this.profile.hpPotions += 5;
-        this.profile.mpPotions += 5;
+        // No free ED/potions — original Cobo NPC has no such gift.
         this.audio.playSkillCast(3);
         this.renderModalDom();
       });
@@ -1006,38 +1092,63 @@ export class WorldSessionScreen {
     }
 
     if (this.activeModal === "clearResult") {
-      const score = this.player.maxCombo * 120 + Math.max(0, 3600 - Math.round(this.totalDungeonTime * 18)) - this.player.damageTaken;
-      const rankKey = score >= 2800 ? "SS" : score >= 1800 ? "S" : score >= 1000 ? "A" : "B";
+      const r = this.lastRunResult;
+      const rankKey = r ? RANK_NAME[r.ranks.total] : "D";
       const rankTexMap: Record<string, string> = {
-        SS: "HQ_Rank_SS.dds",
-        S: "HQ_Rank_S.dds",
-        A: "HQ_Rank_A.dds",
-        B: "HQ_Rank_B.dds",
+        SS: "HQ_Rank_SS.dds", S: "HQ_Rank_S.dds", A: "HQ_Rank_A.dds",
+        B: "HQ_Rank_B.dds", C: "HQ_Rank_C.dds", D: "HQ_Rank_D.dds", F: "HQ_Rank_F.dds",
       };
-      const rankUrl = this.assets.getTextureDataUrl(rankTexMap[rankKey]) ?? "";
-      const dm = DIFF_META[this.difficulty];
-      const edGain = Math.round((1200 + this.player.maxCombo * 25) * dm.rewardMult);
-
+      const rankUrl = this.assets.getTextureDataUrl(rankTexMap[rankKey] ?? "") ?? "";
+      const axisRow = (label: string, rt: number, raw?: number) => {
+        const name = RANK_NAME[rt];
+        const rawTxt = raw !== undefined ? ` <small style="opacity:.55">(${raw.toFixed(1)})</small>` : "";
+        return `<div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.85;">
+          <span style="color:#94a3b8;">${label}</span>
+          <b class="ws-rank rt-${rt}" style="color:#ffd54f;">${name}${rawTxt}</b>
+        </div>`;
+      };
+      const levelLine = r && r.levelAfter > r.levelBefore
+        ? `<div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.85;">
+             <span style="color:#94a3b8;">角色等級</span>
+             <b style="color:#4ade80;">Lv.${r.levelBefore} → Lv.${r.levelAfter} UP!</b>
+           </div>`
+        : `<div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.85;">
+             <span style="color:#94a3b8;">角色等級</span>
+             <b style="color:#e2e8f0;">Lv.${this.profile.level}</b>
+           </div>`;
       ml.innerHTML = `
         <div class="els-click" style="position:fixed; inset:0; background:rgba(3,8,20,0.62); display:flex; align-items:center; justify-content:center; z-index:30;">
           <div class="els-panel" style="width:min(580px, 92vw); padding:24px 28px; text-align:center;">
             <div style="font-size:13px; font-weight:800; color:#7dd3fc; letter-spacing:2px;">DUNGEON CLEAR · 副本完全突破！</div>
-            <div style="font-size:30px; font-weight:900; color:#ffd54f; margin:4px 0 14px;">
+            <div style="font-size:26px; font-weight:900; color:#ffd54f; margin:4px 0 12px;">
               艾爾之樹 · 擊破盜賊頭目班德斯！
             </div>
 
-            <div style="display:flex; align-items:center; justify-content:center; gap:26px; margin-bottom:18px;">
+            <div style="display:flex; align-items:center; justify-content:center; gap:26px; margin-bottom:16px;">
               ${
                 rankUrl
-                  ? `<img src="${rankUrl}" style="width:128px; height:128px; object-fit:contain; filter:drop-shadow(0 0 18px rgba(255,215,64,0.65));" />`
-                  : `<div style="font-size:72px; font-weight:900; color:#ffd54f;">${rankKey}</div>`
+                  ? `<img src="${rankUrl}" style="width:120px; height:120px; object-fit:contain; filter:drop-shadow(0 0 18px rgba(255,215,64,0.65));" />`
+                  : `<div style="font-size:68px; font-weight:900; color:#ffd54f;">${rankKey}</div>`
               }
-              <div style="text-align:left; font-size:14px; line-height:1.9; color:#e2e8f0;">
-                <div>⏱ 通關時間：<b>${this.totalDungeonTime.toFixed(1)} 秒</b></div>
-                <div>🔥 最高連段：<b>${this.player.maxCombo} HITS</b></div>
-                <div>💥 總輸出傷害：<b>${this.player.totalDamageDealt.toLocaleString()}</b></div>
-                <div>💰 獲得艾爾幣：<b style="color:#fde047;">+${edGain.toLocaleString()} ED</b></div>
-                <div>⭐ 角色等級：<b style="color:#4ade80;">Lv.${this.profile.level} UP!</b></div>
+              <div style="text-align:left; font-size:14px; line-height:1.7; color:#e2e8f0; width:260px;">
+                ${axisRow("通關時間 (Time)", r?.ranks.time ?? 0, r?.ranks.timeRaw)}
+                ${axisRow("受傷 (Damage)", r?.ranks.damaged ?? 0, r?.ranks.damageRaw)}
+                ${axisRow("連段 (Combo)", r?.ranks.combo ?? 0, r?.ranks.comboRaw)}
+                ${axisRow("技術 (Tech)", r?.ranks.technical ?? 0, r?.ranks.techRaw)}
+                <div style="border-top:1px solid rgba(148,163,184,.25); margin:6px 0;"></div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.85;">
+                  <span style="color:#94a3b8;">EXP</span>
+                  <b style="color:#4ade80;">+${r?.expGained ?? 0} <small style="opacity:.6">(clear ${r?.clearBonus ?? 0} + rank ${r?.rankBonus ?? 0})</small></b>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.85;">
+                  <span style="color:#94a3b8;">ED 收集</span>
+                  <b style="color:#fde047;">+${(r?.edGained ?? 0).toLocaleString()}</b>
+                </div>
+                ${levelLine}
+                <div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.85;">
+                  <span style="color:#94a3b8;">Max Combo</span>
+                  <b>${this.player?.maxCombo ?? 0} HITS</b>
+                </div>
               </div>
             </div>
 
@@ -1079,11 +1190,40 @@ export class WorldSessionScreen {
     }, 860);
   }
 
-  private spawnMonsterLoot(pos: Vec3, isBoss: boolean) {
-    const count = isBoss ? 10 : 3;
-    for (let i = 0; i < count; i++) {
+  private spawnMonsterLoot(pos: Vec3, isBoss: boolean, enemy?: import("../game/combat.ts").EnemyUnit) {
+    const p = this.player;
+    const npcId = enemy?.npcId;
+    const grade: 0 | 1 | 2 = enemy?.arch.isBoss ? 1 : 0;
+    // Original: EXP paid on kill (drop table); ED offered as floor coins (EDProperty roll).
+    let edOffer = 0;
+    if (p && npcId !== undefined) {
+      const rew = getNpcKillReward(npcId, 2 /* EL_TREE_NPC_LEVEL */, grade);
+      if (rew.exp > 0) {
+        p.runExp += rew.exp;
+        const ap = applyExp(this.profile.exp, rew.exp);
+        this.profile.exp = ap.exp;
+        if (ap.leveled) this.profile.level = ap.level;
+      }
+      if (rew.edDrops && rew.ed > 0) edOffer = rew.ed;
+      if (grade === 1) p.killBoss++;
+      else p.killNormal++;
+    }
+    // Floor loot: one ED coin when the table pays out, plus optional orbs (presentation).
+    if (edOffer > 0) {
+      this.lootList.push({
+        pos: { x: pos.x + (Math.random() - 0.5) * 40, y: pos.y + 35, z: pos.z + (Math.random() - 0.5) * 20 },
+        velY: 420 + Math.random() * 260,
+        groundY: pos.y,
+        kind: "ed",
+        amount: edOffer,
+        age: 0,
+        collected: false,
+      });
+    }
+    const orbCount = isBoss ? 4 : 2;
+    for (let i = 0; i < orbCount; i++) {
       const r = Math.random();
-      const kind: LootDrop3D["kind"] = r < 0.6 ? "ed" : r < 0.82 ? "mp_orb" : "hp_orb";
+      const kind: LootDrop3D["kind"] = r < 0.5 ? "mp_orb" : "hp_orb";
       this.lootList.push({
         pos: {
           x: pos.x + (Math.random() - 0.5) * (isBoss ? 150 : 65),
@@ -1093,7 +1233,7 @@ export class WorldSessionScreen {
         velY: 420 + Math.random() * 260,
         groundY: pos.y,
         kind,
-        amount: kind === "ed" ? (isBoss ? 220 : 65) : 45,
+        amount: 45,
         age: 0,
         collected: false,
       });
@@ -1209,7 +1349,7 @@ export class WorldSessionScreen {
             this.shakeAmp = Math.max(this.shakeAmp, shk);
           },
           (v) => this.vfxList.push(v),
-          (pos, isBoss) => this.spawnMonsterLoot(pos, isBoss),
+          (pos, isBoss, enemy) => this.spawnMonsterLoot(pos, isBoss, enemy),
         );
       }
       this.enemies = this.enemies.filter((e) => !(e.state === "dead" && e.deathFade <= 0.02));
@@ -1234,7 +1374,10 @@ export class WorldSessionScreen {
           if (dist < 48) {
             l.collected = true;
             this.audio.playUiClick(1120);
-            if (l.kind === "ed") this.profile.ed += l.amount;
+            if (l.kind === "ed") {
+              this.profile.ed += l.amount;
+              if (this.player) this.player.runEdCollected += l.amount;
+            }
             else if (l.kind === "hp_orb") this.player.hp = Math.min(this.player.maxHp, this.player.hp + 180);
             else this.player.mp = Math.min(this.player.maxMp, this.player.mp + 45);
           }
@@ -1253,15 +1396,14 @@ export class WorldSessionScreen {
           this.stageClearTimer = -1;
           const st = DUNGEON_STAGES[this.stageIndex];
           if (st.nextStage < 0) {
-            // CT_GAME = 4 — dungeon clear
+            // CT_GAME = 4 — original EndGame: ranks + clear/rank EXP (no free ED / level++)
             this.dungeonCleared = true;
-            const dm = DIFF_META[this.difficulty];
-            this.profile.ed += Math.round((1200 + this.player.maxCombo * 25) * dm.rewardMult);
-            this.profile.level++;
+            this.completeDungeon(); // ranks + clear/rank EXP into lastRunResult
             if (this.profile.questStep === 1) this.profile.questStep = 2;
             this.audio.playBgm("musicwin.ogg", false);
             this.player.actor.recordSlash = false;
             this.player.actor.play(["LobbyWin", "Wait"], true, 1.0, 0.1, true);
+            // Original shows result after win pose (~1.15s)
             setTimeout(() => {
               this.activeModal = "clearResult";
               this.renderModalDom();
