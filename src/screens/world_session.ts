@@ -80,6 +80,10 @@ interface ElTreeNpcSpawn {
   isGatePost?: boolean;
   /** Spawned by boss START CF, not the static NPC_GROUP roster. */
   isSummoned?: boolean;
+  /** STAGE NPC_GROUP MONSTER_GRADE (MG_NORMAL=0, MG_BOSS=1, MG_MIDDLE=2). */
+  monsterGrade?: 0 | 1 | 2;
+  /** NCT_THING_BOX (IS_NPC=FALSE) — breakable prop, not LiveActiveNPCNum / clear target. */
+  isThing?: boolean;
 }
 
 interface ElTreeStageDef {
@@ -147,9 +151,11 @@ const DUNGEON_STAGES: ElTreeStageDef[] = [
     // STAGE2: boss 5@16; 201@11,20; CHEST 20@6 — CLEAR kill {134} → CT_GAME
     // 134 (giant pporu) is CreateNPCReq-summoned by Benders (CREATED_NPC_DROP_TIMES 2).
     npcs: [
-      { npcId: 5, archKey: "benders", startPos: 16 },
+      // STAGE2 NPC_GROUP: 5@16 MONSTER_GRADE:1 + BOSS_GAUGE; 201@11,20; chest 20@6.
+      { npcId: 5, archKey: "benders", startPos: 16, monsterGrade: 1 },
       { npcId: 201, archKey: "thief_thin_zero", startPos: 11 },
       { npcId: 201, archKey: "thief_thin_zero", startPos: 20 },
+      { npcId: 20, archKey: "chest", startPos: 6, isThing: true },
       // 134 not listed — Benders START summons it (see loadDungeonStage boss branch);
       // keep clearTarget here so checkSubStageClear can resolve clearId.
       { npcId: 134, archKey: "giant_pporu", startPos: 16, clearTarget: true, isSummoned: true },
@@ -488,6 +494,8 @@ export class WorldSessionScreen {
             npcId: sp.npcId,
             // CF: gate stays WAIT_INVINCIBLE while LiveActiveNPCNum() != 0
             invincible: isGate,
+            monsterGrade: sp.monsterGrade ?? 0,
+            isThing: sp.isThing === true,
           },
         );
         e.maxHp = Math.round(e.maxHp * dm.hpMult);
@@ -570,8 +578,14 @@ export class WorldSessionScreen {
 
   /** Gate CF: while LiveActiveNPCNum()!=0 gate stays invincible; ==0 → open. */
   private updateGateInvincibility() {
+    // LiveActiveNPCNum: TN_MONSTER + IsActiveMonster — things (IS_NPC=FALSE) and gates excluded.
     const liveActive = this.enemies.filter(
-      (e) => e.state !== "dead" && e.npcId !== undefined && e.npcId !== 625 && e.npcId !== 626,
+      (e) =>
+        e.state !== "dead" &&
+        e.npcId !== undefined &&
+        e.npcId !== 625 &&
+        e.npcId !== 626 &&
+        e.isThing !== true,
     ).length;
     for (const e of this.enemies) {
       if (e.npcId === 625 && e.invincible && liveActive === 0 && e.state !== "dead") {
@@ -972,10 +986,10 @@ export class WorldSessionScreen {
           <div style="font-size:13.5px; line-height:1.6; color:#e2e8f0; margin-bottom:12px;">
             「歡迎光臨魔奇武器與鍊金商店！出發副本前別忘了補充生命與魔力藥水喔！」(持有：<b style="color:#fde047;">${this.profile.ed} ED</b>)
           </div>
-          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px;">
-            <div class="els-btn" style="opacity:.45; cursor:not-allowed;">🧪 生命藥水<br/><span style="font-size:11px;">價格待 ItemTemplet</span></div>
-            <div class="els-btn" style="opacity:.45; cursor:not-allowed;">💧 魔力藥水<br/><span style="font-size:11px;">價格待 ItemTemplet</span></div>
-            <div class="els-btn" style="opacity:.45; cursor:not-allowed;">🔥 覺醒秘藥<br/><span style="font-size:11px;">價格待 ItemTemplet</span></div>
+          <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:12px;">
+            <!-- ItemTemplet 77000 초급 포션 / 77010 초급 마나포션 — Price col (SPT_GP=ED) -->
+            <button class="els-btn" data-buy="hp">🧪 生命藥水<br/><span style="font-size:11px; color:#fde047;">100 ED</span></button>
+            <button class="els-btn" data-buy="mp">💧 魔力藥水<br/><span style="font-size:11px; color:#fde047;">150 ED</span></button>
           </div>
           <button id="npc-open-wardrobe" class="els-btn els-btn-gold" style="width:100%;">✨ 開啟 3D 晉級時裝與武器換裝間</button>
         `;
@@ -1047,6 +1061,19 @@ export class WorldSessionScreen {
       ml.querySelector("#npc-open-wardrobe")?.addEventListener("click", () => {
         this.activeModal = "inventory";
         this.renderModalDom();
+      });
+      // ItemTemplet.xlsx: 77000=100 ED, 77010=150 ED (Price / PriceType GP). No priced awakening potion.
+      ml.querySelectorAll<HTMLElement>("[data-buy]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const kind = el.dataset.buy!;
+          const cost = kind === "mp" ? 150 : 100;
+          if (this.profile.ed < cost) return;
+          this.profile.ed -= cost;
+          if (kind === "hp") this.profile.hpPotions += 1;
+          else this.profile.mpPotions += 1;
+          this.audio.playUiClick(950);
+          this.renderModalDom();
+        });
       });
       ml.querySelector("#npc-full-buff")?.addEventListener("click", () => {
         // Tutorial text only — no free full heal / awaken beads (self-invented).
@@ -1193,10 +1220,11 @@ export class WorldSessionScreen {
   private spawnMonsterLoot(pos: Vec3, isBoss: boolean, enemy?: import("../game/combat.ts").EnemyUnit) {
     const p = this.player;
     const npcId = enemy?.npcId;
-    const grade: 0 | 1 | 2 = enemy?.arch.isBoss ? 1 : 0;
+    // Stage NPC_GROUP MONSTER_GRADE (MG_NORMAL=0 / MG_BOSS=1 / MG_MIDDLE=2); things never pay EXP.
+    const grade: 0 | 1 | 2 = enemy?.isThing ? 0 : (enemy?.monsterGrade ?? (isBoss ? 1 : 0));
     // Original: EXP paid on kill (drop table); ED offered as floor coins (EDProperty roll).
     let edOffer = 0;
-    if (p && npcId !== undefined) {
+    if (p && npcId !== undefined && !enemy?.isThing) {
       const rew = getNpcKillReward(npcId, 2 /* EL_TREE_NPC_LEVEL */, grade);
       if (rew.exp > 0) {
         p.runExp += rew.exp;
@@ -1207,6 +1235,10 @@ export class WorldSessionScreen {
       if (rew.edDrops && rew.ed > 0) edOffer = rew.ed;
       if (grade === 1) p.killBoss++;
       else p.killNormal++;
+    } else if (p && npcId !== undefined && enemy?.isThing) {
+      // NCT_THING_BOX: DropTable row (0 EXP / ED only), no rank kill weight.
+      const rew = getNpcKillReward(npcId, 2, 0);
+      if (rew.edDrops && rew.ed > 0) edOffer = rew.ed;
     }
     // Floor loot: one ED coin when the table pays out, plus optional orbs (presentation).
     if (edOffer > 0) {

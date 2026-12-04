@@ -184,6 +184,23 @@ export const RUBEN_MONSTERS: Record<string, MonsterArchetype> = {
     isBoss: true,
     hpBars: 5,
   },
+  // NCT_THING_BOX (Chest.lua): static breakable, MAX_HP 2024, no AI chase.
+  chest: {
+    id: "chest",
+    nameZh: "寶箱",
+    nameEn: "Chest",
+    ksm: "Motion_Chest.x",
+    scale: 1.0,
+    maxHp: 2024,
+    atk: 0,
+    moveSpeed: 0,
+    attackRange: 0,
+    attackClips: [],
+    walkClips: [],
+    hurtClips: ["Damage", "Open"],
+    isBoss: false,
+    hpBars: 1,
+  },
 };
 
 export interface EnemyUnit {
@@ -193,6 +210,10 @@ export interface EnemyUnit {
   npcId?: number;
   /** Gate WAIT_INVINCIBLE until LiveActiveNPCNum()==0 (CF rule). */
   invincible?: boolean;
+  /** Stage NPC_GROUP MONSTER_GRADE → reward type factor. */
+  monsterGrade?: 0 | 1 | 2;
+  /** NCT_THING_BOX (IS_NPC=FALSE) — not LiveActiveNPCNum / clear / rank kill. */
+  isThing?: boolean;
   actor: SkinnedActor3D;
   body: LineBodyState;
   hp: number;
@@ -735,7 +756,9 @@ export class CombatPlayer {
         e.body.grounded = false;
         e.body.velY = Math.max(launchY, 320);
       }
-      e.actor.play(["DamageDownFront", "DamageAirDown", ...e.arch.hurtClips], false, 1.0, 0.06, true);
+      // Chest.lua DYING → ANIM Open; monsters fall via DamageDownFront.
+      if (e.isThing) e.actor.play(["Open", ...e.arch.hurtClips], false, 1.0, 0.06, true);
+      else e.actor.play(["DamageDownFront", "DamageAirDown", ...e.arch.hurtClips], false, 1.0, 0.06, true);
       return;
     }
 
@@ -816,7 +839,7 @@ export function spawnStageEnemy(
   assets: AssetManager,
   renderer: Renderer3D,
   lineMap: LineMapRuntime,
-  opts?: { npcId?: number; invincible?: boolean; startRight?: boolean },
+  opts?: { npcId?: number; invincible?: boolean; startRight?: boolean; monsterGrade?: 0 | 1 | 2; isThing?: boolean },
 ): EnemyUnit {
   const arch = RUBEN_MONSTERS[archKey];
   const equip: EquipSetMap = arch.weapon
@@ -839,6 +862,8 @@ export function spawnStageEnemy(
     arch,
     npcId: opts?.npcId,
     invincible: opts?.invincible ?? false,
+    monsterGrade: opts?.monsterGrade ?? 0,
+    isThing: opts?.isThing ?? false,
     actor,
     body,
     hp: arch.maxHp,
@@ -893,6 +918,21 @@ export function updateEnemyAI(
   const dz = player.body.pos.z - e.body.pos.z;
   const signedAlong = dx * hx + dz * hz;
   const dist = Math.hypot(dx, dy, dz);
+
+  // NCT_THING_BOX / static gate: breakable props never chase or wind up.
+  if (e.isThing || e.arch.moveSpeed === 0) {
+    if (e.state === "hurt") {
+      e.stateTimer -= dt;
+      if (e.stateTimer <= 0) e.state = "idle";
+    } else {
+      e.state = "idle";
+      e.actor.play(["Wait"], true, 1.0, 0.12);
+    }
+    lineMap.stepPhysics(e.body, dt);
+    const propYaw = e.body.isRight ? e.body.yawRad : e.body.yawRad + Math.PI;
+    e.actor.update(dt, e.body.pos, propYaw, e.arch.scale, true);
+    return;
+  }
 
   if (e.state === "hurt") {
     e.actor.recordSlash = false;
