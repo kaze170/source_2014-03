@@ -25,12 +25,20 @@ import type {
   KEGS_UPDATE_UNIT_INFO_NOT, KEGS_CHAR_LEVEL_UP_NOT, KItemInfo, KTempInventoryItemInfo, KEGS_GET_TEMP_ITEM_REQ, KEGS_GET_TEMP_ITEM_ACK,
   KEGS_QUICK_START_DUNGEON_GAME_REQ, KEGS_QUICK_START_DUNGEON_GAME_ACK, KRoomInfo, KEGS_PARTY_GAME_START_NOT, KEGS_GET_ITEM_REQ,
   KEGS_USER_UNIT_DIE_REQ, KEGS_DUNGEON_PLAY_INFO_TO_SERVER_NOT, KEGS_END_GAME_REQ, KEGS_MY_USER_UNIT_INFO_TO_SERVER_REQ,
+  KEGS_NEW_QUEST_REQ, KEGS_GIVE_UP_QUEST_REQ, KEGS_TALK_WITH_NPC_REQ, KEGS_QUEST_COMPLETE_REQ, KEGS_ALL_COMPLETED_QUEST_COMPLETE_REQ, KQuestAck,
+  KEGS_GET_SKILL_REQ, KEGS_CHANGE_SKILL_SLOT_REQ, KEGS_RESET_SKILL_REQ, KEGS_RESET_SKILL_ACK, KEGS_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ,
+  KEGS_CHANGE_MY_UNIT_INFO_NOT, KEGS_CHANGE_SKILL_INFO_IN_ROOM_NOT,
 } from '../proto/gen/types';
+import type { QuestHost, CompletePlan } from './quest';
+import {
+  getSkill, changeSkillSlot, planResetSkill, applyResetSkill, nextSkillPageED, expandSkillPage, decideSkillPage, activePage, unitSkillData,
+  addSPointEveryPage, jobChangeDefaultSkills, addDefaultSkillsEveryPage, RESET_SKILL_ITEM_UNLIMITED, SKILL_PAGE_ED,
+} from './skill';
 import { AccountDB, makeOTP, BLOCK_TYPE } from '../db/account';
 import { GameDB, type UnitListRow } from '../db/game';
 import { GameData, defaultGameDataDir, isInitNormalJob } from '../data/gamedata';
 import { FieldManager } from './field';
-import { selectUnit, canEnterVillage, CGCT_SELECT_CHAR, henirRewardCount, type SelectedUnit } from './selectunit';
+import { selectUnit, canEnterVillage, CGCT_SELECT_CHAR, henirRewardCount, unitTypeOf, type SelectedUnit } from './selectunit';
 import { RoomManager, RT, roomTypeOfUid, emptyRoomUserInfo, defaultRoomInfo, type DungeonRoom, type RoomLink, type RoomNpcDieNot, type UpdateDungeonUnitInfo } from './room';
 import { isSinglePlayDungeon, isTutorialDungeon, defaultRng, DT, type DungeonRng } from '../data/dungeon';
 import { isEventDungeon } from '../data/drop';
@@ -118,6 +126,8 @@ export class GSUser {
   requiredItem = { id: 0, qty: 0 };
   /** items whose endurance / quantity changed since the last WriteUnitInfoToDB */
   dirtyItems = new Set<bigint>();
+  /** Date.now() of the last EGS_PLAY_START_NOT (EGS_CHANGE_SKILL_SLOT_REQ: ERR_SKILL_28 within 3 s) */
+  playStartAt = 0;
   /** KRepeatEventFilter: REQ ids waiting for their ACK */
   private pending = new Map<number, number>(); // ackId -> reqId
   constructor(readonly s: Session, readonly gs: GameServer) {}
@@ -187,7 +197,7 @@ export class GameServer {
       dungeons: this.gd.dungeon, limitsLevel: this.gd.sysVal.limitsLevel,
       relayIP: cfg.server.publicIP, relayPort: gcfg.udpPort, cnIP: cfg.server.publicIP,
       rng: { rand: () => this.rng.rand(), roulette: () => this.rng.roulette() },
-      drops: this.gd.drops, itemTemplet: id => this.gd.items.get(id),
+      drops: this.gd.drops, itemTemplet: id => this.gd.items.get(id), quests: this.gd.quests,
     }, gcfg.serverUID);
   }
 
@@ -303,6 +313,18 @@ export class GameServer {
         }
         case EV.EGS_STATE_CHANGE_RESULT_REQ: return this.onRoomForward(u, EV.EGS_STATE_CHANGE_RESULT_REQ, EV.EGS_STATE_CHANGE_RESULT_ACK, r => r.stateChangeResult(u.charUid));
         case EV.EGS_RESULT_SUCCESS_REQ: return this.roomOf(u, EV.EGS_RESULT_SUCCESS_ACK)?.resultSuccess(u.charUid);
+        // ---- milestone 3: quests / skills (doc 15) ----
+        case EV.EGS_NEW_QUEST_REQ: return this.onNewQuest(u, decodeEvent<KEGS_NEW_QUEST_REQ>(ev));
+        case EV.EGS_GIVE_UP_QUEST_REQ: return this.onGiveUpQuest(u, decodeEvent<KEGS_GIVE_UP_QUEST_REQ>(ev));
+        case EV.EGS_TALK_WITH_NPC_REQ: return this.onTalkWithNpc(u, decodeEvent<KEGS_TALK_WITH_NPC_REQ>(ev));
+        case EV.EGS_QUEST_COMPLETE_REQ: return this.onQuestComplete(u, decodeEvent<KEGS_QUEST_COMPLETE_REQ>(ev));
+        case EV.EGS_ALL_COMPLETED_QUEST_COMPLETE_REQ: return this.onAllCompletedQuestComplete(u, decodeEvent<KEGS_ALL_COMPLETED_QUEST_COMPLETE_REQ>(ev));
+        case EV.EGS_GET_SKILL_REQ: return this.onGetSkill(u, decodeEvent<KEGS_GET_SKILL_REQ>(ev));
+        case EV.EGS_CHANGE_SKILL_SLOT_REQ: return this.onChangeSkillSlot(u, decodeEvent<KEGS_CHANGE_SKILL_SLOT_REQ>(ev));
+        case EV.EGS_RESET_SKILL_REQ: return this.onResetSkill(u, decodeEvent<KEGS_RESET_SKILL_REQ>(ev));
+        case EV.EGS_GET_NEXT_SKILL_PAGE_ED_REQ: return this.onGetNextSkillPageED(u);
+        case EV.EGS_EXPAND_SKILL_PAGE_REQ: return this.onExpandSkillPage(u);
+        case EV.EGS_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ: return this.onDecideSkillPage(u, decodeEvent<KEGS_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ>(ev));
         default: s.log.warn(`unhandled event ${ev.id}`);
       }
     };
@@ -771,6 +793,8 @@ export class GameServer {
     u.send(EV.EGS_SELECT_UNIT_ACK, { m_iOK: ERR.NET_OK });
 
     this.scheduleTradeBlockRelease(u);
+    // SetUnitQuest → CheckEpicQuest_NewQuestByBeforeQuest( bSendAck = false ) (doc 15 §2.2)
+    unit.quests.epicByBefore(this.questHost(u), false);
     // OnSelectUnitSuccess (L3579): v1 keeps only the character statistics count (CGCT_SELECT_CHAR)
     try {
       unit.selectCharCount += 1;
@@ -878,7 +902,9 @@ export class GameServer {
     ack(ERR.NET_OK);
     // S_ROOM: the room is left without EGS_LEAVE_ROOM_ACK (doc 11 §3.8; the tutorial leaves the room before this)
     this.leaveRoomSilently(u, ERR.NOT_LEAVE_ROOM_REASON_01);
-    // EGS_UPDATE_BUFF_INFO_NOT (no buffs), PvP lobby / trade / personal shop, epic quest: not in v1
+    // EGS_UPDATE_BUFF_INFO_NOT (no buffs), PvP lobby / trade / personal shop: not in v1
+    // CheckEpicQuest_SuccessStateChange (GSUserField L204; doc 15 §2.3)
+    u.unit?.quests.epicStateChange(this.questHost(u), req.m_iMapID);
   }
 
   /** GSUserField L257 EGS_FIELD_LOADING_COMPLETE_REQ → Field ERM_JOIN_FIELD_REQ → L341 ERM_JOIN_FIELD_ACK */
@@ -904,6 +930,8 @@ export class GameServer {
     }
     ack(r.iOK);
     r.notify(); // ETR_CHANGE_USER_LIST_IN_SECTOR_NOT ×2 after the ACK
+    // ERM_JOIN_FIELD_ACK (GSUserField L359): Handler_OnEnterTheVillage
+    if (r.iOK === ERR.NET_OK) unit.quests.onEnterTheVillage(this.questHost(u));
   }
 
   /** KGSUser::GetFieldUserInfo (GSUserFunction L7762) */
@@ -962,6 +990,7 @@ export class GameServer {
       m_wstrNickName: unit.nick, m_wstrIP: u.p2p.ip, m_usPort: u.p2p.port, m_wstrInternalIP: u.p2p.internalIP, m_usInternalPort: u.p2p.internalPort,
       m_bIsRingofpvprebirth: RING_OF_PVP_REBIRTH.some(id => unit.inventory.isEquippedItem(id)),
       m_vecBuffInfo: [], m_kGameStat: this.gameStat(unit),
+      m_mapOngoingQuest: unit.quests.ongoingForRoom(id => unit.inventory.countItem(id)),
       m_mapSpecialItem: unit.inventory.specialMap(), m_mapEquippedItem: unit.inventory.equippedMap(),
       m_UnitSkillData: unit.skillData,
       m_bIsGameBang: false, m_iPcBangType: -1, m_iTitleID: unit.titleId,
@@ -997,8 +1026,11 @@ export class GameServer {
       // ERM_PLAY_START_NOT: dungeon play count, EGS_HENIR_REWARD_COUNT_NOT, then EGS_PLAY_START_NOT (epic quest events: not in v1)
       playStartNot: not => {
         u.dungeonPlayCount++;
+        u.playStartAt = Date.now();
         u.send(EV.EGS_HENIR_REWARD_COUNT_NOT, henirRewardCount(u.unit?.henirNormal ?? 0));
         u.send(EV.EGS_PLAY_START_NOT, not);
+        // GSUserRoomCommon L1192: Handler_OnEnterTheDungeon (CheckEpicQuest_EnterDungeon: no such epic quests in v1 data use)
+        u.unit?.quests.onEnterTheDungeon(this.questHost(u));
       },
       // ERM_UPDATE_BUFF_INFO_NOT: VERIFY_STATE(FIELD_MAP | ROOM) (log only) → SendUpdateBuffInfo
       updateBuffInfo: () => { if (u.state === GS.FIELD_MAP || u.state === GS.ROOM) this.sendUpdateBuffInfo(u); },
@@ -1035,6 +1067,11 @@ export class GameServer {
           }) };
         }
         u.send(EV.EGS_END_GAME_DUNGEON_RESULT_DATA_NOT, not);
+        // Handler_OnDungeonClear (GSUserDungeon.cpp L417): won dungeon rooms only
+        const mine = not.m_vecDungeonUnitInfo.find(x => x.m_UnitUID === u.charUid);
+        if (not.m_bIsWin && mine && u.unit && roomTypeOfUid(u.roomUid) === RT.DUNGEON) {
+          u.unit.quests.dungeonClear(this.questHost(u), { idAndDif: idd, mode: not.m_cDungeonMode, rank: mine.m_cTotalRank, sec: not.m_nSec, damaged: mine.m_nDamaged });
+        }
       },
       updateDungeonUnitInfo: info => this.onUpdateDungeonUnitInfo(u, info),
       // ERM_RESULT_ALL_UNIT_SUCCESS_NOT (L2771): ERM_NEXT_RETURN_TO_FIELD_NOT, then EGS_RESULT_ALL_UNIT_SUCCESS_NOT
@@ -1235,7 +1272,8 @@ export class GameServer {
       m_iBaseHP: s.m_iBaseHP - old.hp + st.hp, m_iAtkPhysic: s.m_iAtkPhysic - old.atkP + st.atkP, m_iAtkMagic: s.m_iAtkMagic - old.atkM + st.atkM,
       m_iDefPhysic: s.m_iDefPhysic - old.defP + st.defP, m_iDefMagic: s.m_iDefMagic - old.defM + st.defM,
     };
-    unit.info.m_iSPoint += this.gd.initSkillPoint(lv) - this.gd.initSkillPoint(unit.level); // AddSPointEveryPage
+    addSPointEveryPage(unit.skill, this.gd.initSkillPoint(lv) - this.gd.initSkillPoint(unit.level)); // AddSPointEveryPage
+    this.refreshSkill(unit);
     u.s.log.info(`level up ${unit.level} → ${lv}`);
     unit.level = lv;
     this.sendUpdateUnitInfo(u);
@@ -1270,6 +1308,8 @@ export class GameServer {
   /** ERM_NPC_UNIT_DIE_NOT (GSUserRoomCommon.cpp L1568; doc 14 §2.4) */
   private onNpcDieNot(u: GSUser, n: RoomNpcDieNot) {
     if (!u.verify(GS.ROOM)) return;
+    // Handler_ERM_NPC_UNIT_DIE_NOT (GSUserRoomCommon L1600): hunt sub quests, before the drop / EXP handling
+    u.unit?.quests.npcUnitDie(this.questHost(u), n.dungeonIdAndDif, n.dungeonMode, n.not.m_iNPCID);
     if (n.noDrop) return u.send(EV.EGS_NPC_UNIT_DIE_NOT, n.not);
     const mine = n.not.m_EXPList.get(u.charUid);
     u.send(EV.EGS_NPC_UNIT_DIE_NOT, n.not);
@@ -1519,6 +1559,259 @@ export class GameServer {
     }
     u.send(EV.EGS_PARTY_GAME_START_NOT, { ...not, m_vecInventorySlotInfo: inv });
     this.clearTempInventory(u);
+  }
+
+  // ---- milestone 3: quests / skills (doc 15) ------------------------------------------------------
+
+  /** KUserQuestManager's view of the GS user (doc 15 §2.1) */
+  private questHost(u: GSUser): QuestHost {
+    const unit = u.unit!;
+    return {
+      unitUid: unit.uid, db: this.game,
+      level: () => unit.level, unitClass: () => unit.unitClass, unitType: () => unitTypeOf(unit.unitClass), mapId: () => u.mapId,
+      roomDungeon: () => (u.roomUid !== 0n && roomTypeOfUid(u.roomUid) === RT.DUNGEON && u.state === GS.ROOM
+        ? { idAndDif: u.dungeonGame.id + u.dungeonGame.difficulty, mode: u.dungeonGame.mode } : null),
+      countItem: id => unit.inventory.countItem(id),
+      hasItem: id => unit.inventory.countItem(id) > 0, // no bank in v1
+      enoughSpace: items => unit.inventory.enoughSpace(items, this.templ),
+      insertAcceptItems: items => {
+        const m = new Map<number, KItemInfo>();
+        for (const [id, q] of items) { const t = this.templ(id); if (t) m.set(id, this.questItemInfo(id, q, 0)); }
+        return this.insertRewards(u, m)?.slots;
+      },
+      completeQuest: plan => this.completeQuest(u, plan),
+      send: (id, body) => u.send(id, body),
+      questItemInfoChanged: () => {
+        const room = this.myRoom(u);
+        if (room && roomTypeOfUid(u.roomUid) === RT.DUNGEON) room.setQuestItemInfo(unit.uid, unit.quests.ongoingForRoom(id => unit.inventory.countItem(id)));
+      },
+      now: () => nowSec(),
+      log: msg => u.s.log.warn(msg),
+    };
+  }
+
+  /** a quest reward item: templet usage type, endurance, period only for PT_INFINITY (socket options: not in v1) */
+  private questItemInfo(itemId: number, quantity: number, period: number): KItemInfo {
+    const t = this.templ(itemId)!;
+    return newItemInfo({
+      m_iItemID: itemId, m_cUsageType: t.periodType, m_iQuantity: quantity, m_sEndurance: t.periodType === PT.ENDURANCE ? t.endurance : 0,
+      m_sPeriod: t.periodType === PT.INFINITY && period > 0 ? period : 0,
+    });
+  }
+
+  /**
+   * DBE_QUEST_COMPLETE_REQ (GSGameDBThread L6000) + Handler_DBE_QUEST_COMPLETE_ACK (UserQuestManager L3066) + the job
+   * change of KGSUser (doc 15 §2.4): items checked → DB → class / stat → ED / EXP / AP → level up → items.
+   */
+  private completeQuest(u: GSUser, plan: CompletePlan): { iOK: number; update?: KEGS_UPDATE_UNIT_INFO_NOT; date?: number; after?: () => void } {
+    const unit = u.unit!;
+    const inv = unit.inventory;
+    const t = plan.templet;
+    const rewards = new Map<number, KItemInfo>();
+    for (const it of plan.rewards) if (!rewards.has(it.itemId) && this.templ(it.itemId)) rewards.set(it.itemId, this.questItemInfo(it.itemId, it.quantity, it.period));
+    let ds: [number, number] | null = null;
+    if (plan.changeClass !== null) {
+      ds = jobChangeDefaultSkills(this.gd, plan.changeClass);
+      if (!ds) return { iOK: ERR.ERR_QUEST_18 };
+    }
+    if (rewards.size > 0 || plan.conditionItems.size > 0) {
+      for (const [id, n] of plan.conditionItems) if (inv.countItem(id) < n) return { iOK: ERR.ERR_QUEST_13 };
+      if (!inv.enoughSpace(new Map([...rewards].map(([id, it]) => [id, it.m_iQuantity])), this.templ)) return { iOK: ERR.ERR_QUEST_13 };
+    }
+    const now = nowSec();
+    const uid = Number(unit.uid);
+    try {
+      if (this.game.gup_complete_quest(uid, t.id, plan.repeat, now) !== 0) return { iOK: ERR.ERR_QUEST_02 };
+      if (ds) for (let page = 1; page <= unit.skill.available; page++) this.game.P_GUnit_UPD_UnitClass(uid, plan.changeClass!, ds[0], ds[1], page);
+    } catch (e) { u.s.log.error('gup_complete_quest:', e); return { iOK: ERR.ERR_QUEST_13 }; }
+    const slots: KInventoryItemInfo[] = [];
+    for (const [id, n] of plan.conditionItems) {
+      const r = inv.deleteItemQuantity(id, n);
+      if (!r) continue;
+      try { this.game.deleteOrUpdateQuantity(uid, r.map(x => ({ uid: x.uid, quantity: x.quantity }))); } catch (e) { u.s.log.error('quest condition items:', e); }
+      slots.push(...r.map(x => x.info));
+    }
+    if (ds) this.changeUnitClass(unit, plan.changeClass!);
+    unit.ed += t.reward.ed;
+    if (unit.level < this.gd.sysVal.limitsLevel) this.addExp(u, t.reward.exp);
+    if (t.reward.sp > 0) { // AddAPoint
+      unit.apoint += t.reward.sp;
+      unit.info.m_iAPoint = unit.apoint;
+      try { this.game.addAPoint(uid, t.reward.sp); } catch (e) { u.s.log.error('addAPoint:', e); }
+    }
+    this.checkCharLevelUp(u);
+    const obtained = new Map<number, number>();
+    if (rewards.size > 0) {
+      const r = this.insertRewards(u, rewards);
+      if (r) slots.push(...r.slots);
+      for (const [id, it] of rewards) obtained.set(id, it.m_iQuantity);
+    }
+    this.writeUnitInfoToDB(u);
+    const update: KEGS_UPDATE_UNIT_INFO_NOT = { m_kUnitInfo: structuredClone(this.unitInfo(u)), m_vecKInventorySlotInfo: slots, m_mapItemObtained: obtained, m_bGameEnd: false };
+    const after = ds ? () => this.afterJobChange(u, ds!) : undefined;
+    return { iOK: ERR.NET_OK, update, date: now, after };
+  }
+
+  /** SetUnitClass + ResetStat: the DB bonus stays, the class table changes (doc 15 D4) */
+  private changeUnitClass(unit: SelectedUnit, newClass: number) {
+    const old = this.gd.unitStat(unit.unitClass, unit.level), st = this.gd.unitStat(newClass, unit.level);
+    if (st.hp > 0) {
+      const s = unit.stat;
+      unit.stat = {
+        m_iBaseHP: s.m_iBaseHP - old.hp + st.hp, m_iAtkPhysic: s.m_iAtkPhysic - old.atkP + st.atkP, m_iAtkMagic: s.m_iAtkMagic - old.atkM + st.atkM,
+        m_iDefPhysic: s.m_iDefPhysic - old.defP + st.defP, m_iDefMagic: s.m_iDefMagic - old.defM + st.defM,
+      };
+    }
+    unit.unitClass = newClass;
+    unit.info.m_cUnitClass = newClass;
+    unit.info.m_kStat = { ...unit.stat };
+  }
+
+  /** after EGS_QUEST_COMPLETE_ACK of a job change: default skills on every page, EGS_CHANGE_MY_UNIT_INFO_NOT, the room */
+  private afterJobChange(u: GSUser, ds: [number, number]) {
+    const unit = u.unit;
+    if (!unit) return;
+    addDefaultSkillsEveryPage(unit.skill, ds);
+    this.refreshSkill(unit);
+    u.send(EV.EGS_CHANGE_MY_UNIT_INFO_NOT, { m_cUnitClass: unit.unitClass, m_iNewDefaultSkill_1: ds[0], m_iNewDefaultSkill_2: ds[1] } satisfies KEGS_CHANGE_MY_UNIT_INFO_NOT);
+    const room = this.myRoom(u);
+    if (room) {
+      room.updateUserInfo(unit.uid, this.roomUserInfo(u, unit));
+      room.broadcast(EV.EGS_CHANGE_USER_INFO_NOT, { m_iUnitUID: unit.uid, m_cUnitClass: unit.unitClass, m_wstrGuildName: '' });
+    }
+  }
+
+  /** the KUnitSkillData / SP values of the unit info after a skill change */
+  private refreshSkill(unit: SelectedUnit) {
+    unit.skillData = unitSkillData(unit.skill);
+    unit.info.m_UnitSkillData = unit.skillData;
+    const p = activePage(unit.skill);
+    unit.info.m_iSPoint = p?.m_usSkillPoint ?? 0;
+    unit.info.m_iCSPoint = p?.m_usCashSkillPoint ?? 0;
+  }
+
+  /** ERM_CHANGE_SKILL_INFO_IN_ROOM_NOT → EGS_CHANGE_SKILL_INFO_IN_ROOM_NOT to the room */
+  private sendSkillInfoToRoom(u: GSUser) {
+    const unit = u.unit, room = this.myRoom(u);
+    if (!unit || !room) return;
+    room.updateUserInfo(unit.uid, { m_UnitSkillData: unit.skillData });
+    room.broadcast(EV.EGS_CHANGE_SKILL_INFO_IN_ROOM_NOT, { m_iUnitUID: unit.uid, m_ucMemberShipGrade: 0, m_kGameStat: this.gameStat(unit), m_UnitSkillData: unit.skillData } satisfies KEGS_CHANGE_SKILL_INFO_IN_ROOM_NOT);
+  }
+
+  /** EGS_NEW_QUEST_REQ (GSUserGameCommon L1069): FIELD_MAP | ROOM; no repeat filter (EPIC quests get no ACK) */
+  private onNewQuest(u: GSUser, req: KEGS_NEW_QUEST_REQ) {
+    if (!u.verify(GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    u.unit.quests.newQuest(this.questHost(u), req, { sendAck: true });
+  }
+
+  /** EGS_GIVE_UP_QUEST_REQ */
+  private onGiveUpQuest(u: GSUser, req: KEGS_GIVE_UP_QUEST_REQ) {
+    if (!u.verifyRepeat(EV.EGS_GIVE_UP_QUEST_REQ, EV.EGS_GIVE_UP_QUEST_ACK, GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    u.unit.quests.giveUp(this.questHost(u), req.m_iQuestID);
+  }
+
+  /** EGS_TALK_WITH_NPC_REQ: Handler_EGS_TALK_WITH_NPC_REQ, then KQuestAck{OK} */
+  private onTalkWithNpc(u: GSUser, req: KEGS_TALK_WITH_NPC_REQ) {
+    if (!u.verifyRepeat(EV.EGS_TALK_WITH_NPC_REQ, EV.EGS_TALK_WITH_NPC_ACK, GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    u.unit.quests.talkWithNpc(this.questHost(u), req.m_iNPCID);
+    u.send(EV.EGS_TALK_WITH_NPC_ACK, make<KQuestAck>('KQuestAck', { m_iOK: ERR.NET_OK }));
+  }
+
+  /** EGS_QUEST_COMPLETE_REQ */
+  private onQuestComplete(u: GSUser, req: KEGS_QUEST_COMPLETE_REQ) {
+    if (!u.verifyRepeat(EV.EGS_QUEST_COMPLETE_REQ, EV.EGS_QUEST_COMPLETE_ACK, GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    u.unit.quests.complete(this.questHost(u), { ...req, m_bAutoComplete: false });
+  }
+
+  /** EGS_ALL_COMPLETED_QUEST_COMPLETE_REQ */
+  private onAllCompletedQuestComplete(u: GSUser, req: KEGS_ALL_COMPLETED_QUEST_COMPLETE_REQ) {
+    if (!u.verifyRepeat(EV.EGS_ALL_COMPLETED_QUEST_COMPLETE_REQ, EV.EGS_ALL_COMPLETED_QUEST_COMPLETE_ACK, GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    if (req.m_vecQuestCompleteReq.length === 0) return u.send(EV.EGS_ALL_COMPLETED_QUEST_COMPLETE_ACK, { m_iOK: ERR.ERR_QUEST_03, m_vecQuestCompleteAck: [] });
+    u.unit.quests.completeAll(this.questHost(u), req.m_vecQuestCompleteReq);
+  }
+
+  /** EGS_GET_SKILL_REQ (GSUserGameCommon L3153): FIELD_MAP | ROOM */
+  private onGetSkill(u: GSUser, req: KEGS_GET_SKILL_REQ) {
+    if (!u.verifyRepeat(EV.EGS_GET_SKILL_REQ, EV.EGS_GET_SKILL_ACK, GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    const unit = u.unit;
+    const r = getSkill(this.gd, unit, req, this.game);
+    if (r.ack.m_iOK === ERR.NET_OK) {
+      this.refreshSkill(unit);
+      const h = this.questHost(u);
+      unit.quests.onLearnNewSkill(h, r.newSkills);
+      unit.quests.onUseSkillPoint(h, r.levelsBought);
+    }
+    u.send(EV.EGS_GET_SKILL_ACK, r.ack);
+    if (r.ack.m_iOK === ERR.NET_OK) this.sendSkillInfoToRoom(u);
+  }
+
+  /** EGS_CHANGE_SKILL_SLOT_REQ (GSUserGameCommon L2012): FIELD_MAP | ROOM; within 3 s of the play start → ERR_SKILL_28 */
+  private onChangeSkillSlot(u: GSUser, req: KEGS_CHANGE_SKILL_SLOT_REQ) {
+    if (!u.verifyRepeat(EV.EGS_CHANGE_SKILL_SLOT_REQ, EV.EGS_CHANGE_SKILL_SLOT_ACK, GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    const unit = u.unit;
+    if (u.state === GS.ROOM && u.playStartAt > 0 && Date.now() - u.playStartAt < 3000) {
+      return u.send(EV.EGS_CHANGE_SKILL_SLOT_ACK, { m_iOK: ERR.ERR_SKILL_28, m_iSlotID: req.m_iSlotID, m_iSkillID: req.m_iSkillID, m_iSlotID2: -1, m_iSkillID2: 0 });
+    }
+    const ack = changeSkillSlot(unit, req, nowSec(), this.game);
+    if (ack.m_iOK === ERR.NET_OK) this.refreshSkill(unit);
+    u.send(EV.EGS_CHANGE_SKILL_SLOT_ACK, ack);
+    if (ack.m_iOK !== ERR.NET_OK) return;
+    const room = this.myRoom(u);
+    if (room) {
+      room.updateUserInfo(unit.uid, { m_UnitSkillData: unit.skillData });
+      room.broadcast(EV.EGS_CHANGE_SKILL_SLOT_NOT, { m_iSlotID: ack.m_iSlotID, m_iSkillID: ack.m_iSkillID, m_iSlotID2: ack.m_iSlotID2, m_iSkillID2: ack.m_iSkillID2, m_iUnitUID: unit.uid });
+    }
+  }
+
+  /** EGS_RESET_SKILL_REQ (GSUserGameCommon L3399): FIELD_MAP | ROOM; one reset item is used (60008069 is kept) */
+  private onResetSkill(u: GSUser, req: KEGS_RESET_SKILL_REQ) {
+    if (!u.verifyRepeat(EV.EGS_RESET_SKILL_REQ, EV.EGS_RESET_SKILL_ACK, GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    const unit = u.unit;
+    const ack = (a: Partial<KEGS_RESET_SKILL_ACK>) => u.send(EV.EGS_RESET_SKILL_ACK, {
+      m_iOK: ERR.NET_OK, m_iActiveSkillPageNumber: unit.skill.active, m_iDelSkillID: req.m_iSkillID, m_iSPoint: activePage(unit.skill)?.m_usSkillPoint ?? 0,
+      m_iCSPoint: activePage(unit.skill)?.m_usCashSkillPoint ?? 0, m_vecInventorySlotInfo: [], ...a,
+    } satisfies KEGS_RESET_SKILL_ACK);
+    const plan = planResetSkill(this.gd, unit, req, id => unit.inventory.countItem(id));
+    if (plan.iOK !== ERR.NET_OK) return ack({ m_iOK: plan.iOK });
+    if (!applyResetSkill(unit, plan, this.game)) return ack({ m_iOK: ERR.ERR_RESET_SKILL_00 });
+    const slots: KInventoryItemInfo[] = [];
+    if (plan.itemId !== RESET_SKILL_ITEM_UNLIMITED) {
+      const r = unit.inventory.deleteItemQuantity(plan.itemId, 1);
+      if (r) {
+        try { this.game.deleteOrUpdateQuantity(Number(unit.uid), r.map(x => ({ uid: x.uid, quantity: x.quantity }))); } catch (e) { u.s.log.error('reset skill item:', e); }
+        slots.push(...r.map(x => x.info));
+      }
+    }
+    this.refreshSkill(unit);
+    ack({ m_vecInventorySlotInfo: slots });
+    this.sendSkillInfoToRoom(u);
+  }
+
+  /** EGS_GET_NEXT_SKILL_PAGE_ED_REQ → KEGS_GET_NEXT_BANK_ED_ACK{OK, ED} */
+  private onGetNextSkillPageED(u: GSUser) {
+    if (!u.verifyRepeat(EV.EGS_GET_NEXT_SKILL_PAGE_ED_REQ, EV.EGS_GET_NEXT_SKILL_PAGE_ED_ACK, GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    u.send(EV.EGS_GET_NEXT_SKILL_PAGE_ED_ACK, nextSkillPageED(u.unit.skill));
+  }
+
+  /** EGS_EXPAND_SKILL_PAGE_REQ (FIELD_MAP): ED 50,000,000 → one more page */
+  private onExpandSkillPage(u: GSUser) {
+    if (!u.verifyRepeat(EV.EGS_EXPAND_SKILL_PAGE_REQ, EV.EGS_EXPAND_SKILL_PAGE_ACK, GS.FIELD_MAP) || !u.unit) return;
+    const unit = u.unit;
+    const ack = expandSkillPage(this.gd, unit, unit.ed, this.game);
+    if (ack.m_iOK === ERR.NET_OK) {
+      unit.ed -= SKILL_PAGE_ED;
+      this.writeUnitInfoToDB(u);
+      this.refreshSkill(unit);
+    }
+    u.send(EV.EGS_EXPAND_SKILL_PAGE_ACK, ack);
+  }
+
+  /** EGS_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ (FIELD_MAP) */
+  private onDecideSkillPage(u: GSUser, req: KEGS_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ) {
+    if (!u.verifyRepeat(EV.EGS_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ, EV.EGS_DECIDE_TO_USE_THIS_SKILL_PAGE_ACK, GS.FIELD_MAP) || !u.unit) return;
+    const ack = decideSkillPage(u.unit, req.m_iSkillPagesNumberDecidedToUse, this.game);
+    if (ack.m_iOK === ERR.NET_OK) this.refreshSkill(u.unit);
+    u.send(EV.EGS_DECIDE_TO_USE_THIS_SKILL_PAGE_ACK, ack);
   }
 
   /** the room of a unit in S_ROOM for the forwarded room REQs without a repeat filter */

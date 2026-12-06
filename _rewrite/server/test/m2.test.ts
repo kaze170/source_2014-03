@@ -12,6 +12,7 @@ import {
   type RoomLink, type RoomNpcDieNot, type UpdateDungeonUnitInfo,
 } from '../src/game/room';
 import { isTutorialDungeon } from '../src/data/dungeon';
+import { QuestData, SQT } from '../src/data/quest';
 import { EV } from '../src/proto/gen/events';
 import { ERR } from '../src/proto/gen/errors';
 import { make } from '../src/proto/codec';
@@ -190,9 +191,9 @@ function fakeLink() {
 }
 
 const DUNGEON = 30000;
-function setup(lv = 1) {
+function setup(lv = 1, quests?: QuestData) {
   let now = 1_000_000;
-  const mgr = new RoomManager({ dungeons: gd.dungeon, limitsLevel: 70, relayIP: '1.2.3.4', relayPort: 9500, cnIP: '5.6.7.8', rng: RNG0, now: () => now, drops: gd.drops, itemTemplet: templ }, 3);
+  const mgr = new RoomManager({ dungeons: gd.dungeon, limitsLevel: 70, relayIP: '1.2.3.4', relayPort: 9500, cnIP: '5.6.7.8', rng: RNG0, now: () => now, drops: gd.drops, itemTemplet: templ, quests }, 3);
   const room = mgr.createDungeonRoom();
   const a = fakeLink();
   const info = { ...emptyRoomUserInfo(), m_nUnitUID: 10n, m_ucLevel: lv, m_cUnitClass: 1, m_wstrNickName: 'u10', m_kGameStat: { m_iBaseHP: 1000, m_iAtkPhysic: 0, m_iAtkMagic: 0, m_iDefPhysic: 0, m_iDefMagic: 0 } };
@@ -399,5 +400,35 @@ describe('normal dungeon room (doc 14)', () => {
     for (let i = 0; i < 3; i++) t3.advance(1001);
     t3.room.leave(10n, 0);
     expect(t3.a.updates).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// milestone 3: quest item drops in the room (doc 15 §2.5)
+
+describe('quest item drop (doc 15 §2.5)', () => {
+  test('QUEST_ITEM_COLLECTION: NPC 201 in 30000 → straight into the inventory until the count is reached; hunt dungeon / mode in the die NOT', () => {
+    const qd = new QuestData();
+    qd.load(
+      [['AddQuestTemplet_LUA', { m_iID: 1, m_eQuestType: 0, m_vecSubQuest: [11, 12], m_vecSubQuest_Group: [[11, 12]] }]],
+      [
+        ['AddSubQuestTemplet_LUA', { m_iID: 11, m_eClearType: SQT.QUEST_ITEM_COLLECTION, m_ClearCondition: { m_iCollectionItemID: 600, m_iCollectionItemNum: 2, m_eKillNPCID: [201], m_eDungeonID: [30000], m_fQuestItemDropRate: 50 } }],
+        ['AddSubQuestTemplet_LUA', { m_iID: 12, m_eClearType: SQT.QUEST_ITEM_COLLECTION, m_ClearCondition: { m_iCollectionItemID: 601, m_iCollectionItemNum: 1, m_eKillNPCID: [999], m_fQuestItemDropRate: 100 } }],
+      ],
+    );
+    const t = setup(1, qd);
+    t.info.m_mapOngoingQuest = new Map([[1, { m_mapSubQuestInfo: new Map([[11, { m_iInInventoryItemCount: 1, m_bSussece: false }], [12, { m_iInInventoryItemCount: 0, m_bSussece: false }]]) }]]);
+    t.toPlay();
+    const [n1, n2] = t.npcUids();
+    t.room.npcUnitDie(10n, dieReq(n1!));
+    expect(t.a.calls.filter(c => c.startsWith('insert'))).toContain('insert600');
+    expect(t.a.calls).not.toContain('insert601'); // other NPC
+    expect(t.a.npcDie.at(-1)!.dungeonMode).toBe(0);
+    const before = t.a.calls.filter(c => c === 'insert600').length;
+    t.room.npcUnitDie(10n, dieReq(n2!)); // 2 / 2 now: no more
+    expect(t.a.calls.filter(c => c === 'insert600').length).toBe(before);
+    // the GS refreshes the counts (ERM_SET_QUEST_ITEM_INFO_NOT)
+    t.room.setQuestItemInfo(10n, new Map());
+    expect(t.room.user(10n)!.info.m_mapOngoingQuest.size).toBe(0);
   });
 });

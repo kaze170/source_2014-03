@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { ERR } from '../proto/gen/errors';
 import { DungeonManager } from './dungeon';
 import { DropTable } from './drop';
+import { QuestData } from './quest';
 
 type Call = [string, ...unknown[]];
 type Tbl = Record<string, unknown>;
@@ -53,6 +54,8 @@ export const isRestFieldID = (id: number) => id >= VMI.REST_BEGIN && id < VMI.RE
 
 export interface StatInfo { hp: number; atkP: number; atkM: number; defP: number; defM: number }
 export interface SkillTemplet { id: number; type: number; guild: boolean; bornSealed: boolean; learnSP: number; upgradeSP: number; requireLevel: number[] }
+/** CXSLSkillTree::SkillTreeTemplet: master level, tier (row) / column, preceding skill; following = the reverse */
+export interface SkillTreeNode { skillId: number; master: number; tier: number; column: number; preceding: number; following: number[] }
 export interface MapInfo { id: number; before: number; after: number; minLevel: number; maxLevel: number; requireDungeon: number[] }
 export interface FieldInfo {
   id: number;
@@ -85,6 +88,10 @@ export class GameData {
   /** union of every class's default skills (IsUnitTypeDefaultSkill L795) */
   readonly defaultSkillSet = new Set<number>();
   readonly skills = new Map<number, SkillTemplet>();
+  /** unitClass → skill id → tree node (XSLSkillTree.cpp AddSkillTreeTemplet_LUA; doc 15 §3.1) */
+  readonly skillTree = new Map<number, Map<number, SkillTreeNode>>();
+  /** quest / sub-quest templets (src/data/quest.ts, doc 15 §2) */
+  readonly quests = new QuestData();
   readonly maps = new Map<number, MapInfo>();
   defaultMapID = -1;
   readonly fields = new Map<number, FieldInfo>();
@@ -117,6 +124,8 @@ export class GameData {
     g.loadUnitTemplet(calls('UnitTemplet'));
     g.loadDefaultSkills(calls('SkillData'));
     g.loadSkillTemplets(calls('NewSkillTempletVer2'));
+    g.loadSkillTree(calls('NewSkillTempletVer2'));
+    g.quests.load(calls('FieldQuest'), calls('FieldSubQuest'));
     g.loadMapData(calls('MapData'));
     g.loadFieldData(calls('FieldData'));
     g.loadBattleField(calls('BattleFieldData'));
@@ -287,6 +296,32 @@ export class GameData {
       });
     }
   }
+
+  /**
+   * AddSkillTreeTemplet_LUA: { m_eUnitClass, m_iSkillID, m_iMasterLevel, m_iRowIndex, m_iColumnIndex, m_iPrecedingSkill }.
+   * Only nodes with a master level > 0 and a known skill templet are kept (doc 15 D3); following skills are derived
+   * from the preceding skills of the same class.
+   */
+  private loadSkillTree(c: Call[]) {
+    for (const [m, t0] of c) {
+      if (m !== 'AddSkillTreeTemplet_LUA') continue;
+      const t = t0 as Tbl;
+      const cls = luaInt(t, 'm_eUnitClass', 0), id = luaInt(t, 'm_iSkillID', 0), master = luaInt(t, 'm_iMasterLevel', 0);
+      if (cls <= 0 || id <= 0 || master <= 0 || !this.skills.has(id)) continue;
+      let tree = this.skillTree.get(cls);
+      if (!tree) this.skillTree.set(cls, tree = new Map());
+      if (tree.has(id)) continue;
+      tree.set(id, { skillId: id, master, tier: luaInt(t, 'm_iRowIndex', 0), column: luaInt(t, 'm_iColumnIndex', 0), preceding: luaInt(t, 'm_iPrecedingSkill', 0), following: [] });
+    }
+    for (const tree of this.skillTree.values()) {
+      for (const n of tree.values()) if (n.preceding > 0) tree.get(n.preceding)?.following.push(n.skillId);
+    }
+  }
+
+  skillNode(unitClass: number, skillId: number): SkillTreeNode | undefined { return this.skillTree.get(unitClass)?.get(skillId); }
+
+  /** GetUnitClassDefaultSkill: the raw 6 entries (zeros kept) */
+  defaultSkillRow(unitClass: number): number[] { return this.defaultSkills.get(unitClass) ?? [0, 0, 0, 0, 0, 0]; }
 
   /** CXSLSkillTree::GetCalcInitSkillPoint: Σ_{l=2..lv} CalcLevelUpIncreaseSkillPoint(l) = int(l/10 + 4) */
   initSkillPoint(level: number): number {

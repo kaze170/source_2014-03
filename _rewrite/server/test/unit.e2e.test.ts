@@ -209,7 +209,8 @@ describe('select unit → village → TCP relay (09 §7, §13)', () => {
     expect(ea.n1.m_vecUserSkillPageData[0].m_usSkillPoint).toBe(gd.initSkillPoint(1) - gd.usedSkillPoints([{ id: 1001, level: 1, cs: 0 }, { id: 1205, level: 1, cs: 0 }], 0).sp);
     expect(ea.n1.m_wstrUnitCreateDate).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
     expect(ea.n1.m_mapInventorySlotSize.get(9)).toBe(21); // ST_E_EQUIP
-    expect(ea.n2.m_vecQuest).toEqual([]);
+    // the tutorial quest 13 inserted by gup_create_unit (doc 15 §2.2), its only sub quest already done
+    expect(ea.n2.m_vecQuest.map((q: any) => [q.m_iID, q.m_vecSubQuestInstance.map((x: any) => [x.m_iID, x.m_bIsSuccess])])).toEqual([[13, [[13, true]]]]);
     expect(ea.n3.m_vecMission).toEqual([]);
     expect(ea.n4.m_kGamePlayStatus.m_vecGamePlayStatus[0].m_iMaxHP).toBe(ua.m_kStat.m_iBaseHP);
     expect(ea.world.m_bActive).toBe(false);

@@ -331,6 +331,66 @@ export class GameDB {
     const upd = this.db.query('UPDATE GItem SET quantity = ? WHERE item_uid = ? AND unit_uid = ?');
     this.db.transaction(() => { for (const it of items) it.quantity <= 0 ? del.run(Number(it.uid), unitUid) : upd.run(it.quantity, Number(it.uid), unitUid); })();
   }
+  // ---- milestone 3: quests / skills (doc 15 §5) ---------------------------------------------------
+
+  /** gup_create_quest: a new quest row with the clear data (U17: every change is written at once) */
+  gup_create_quest(unitUid: number, questId: number, clear: number[]) {
+    const c = [0, 1, 2, 3, 4].map(i => clear[i] ?? 0);
+    this.db.query('INSERT INTO GQuests (unit_uid, quest_id, c0, c1, c2, c3, c4) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(unit_uid, quest_id) DO UPDATE SET c0 = excluded.c0, c1 = excluded.c1, c2 = excluded.c2, c3 = excluded.c3, c4 = excluded.c4')
+      .run(unitUid, questId, c[0]!, c[1]!, c[2]!, c[3]!, c[4]!);
+  }
+  /** gup_update_quest */
+  gup_update_quest(unitUid: number, questId: number, clear: number[]) {
+    const c = [0, 1, 2, 3, 4].map(i => clear[i] ?? 0);
+    this.db.query('UPDATE GQuests SET c0 = ?, c1 = ?, c2 = ?, c3 = ?, c4 = ? WHERE unit_uid = ? AND quest_id = ?').run(c[0]!, c[1]!, c[2]!, c[3]!, c[4]!, unitUid, questId);
+  }
+  /** gup_delete_quest (give up) */
+  gup_delete_quest(unitUid: number, questId: number): number {
+    return this.db.query('DELETE FROM GQuests WHERE unit_uid = ? AND quest_id = ?').run(unitUid, questId).changes > 0 ? 0 : -1;
+  }
+  /** gup_complete_quest: GQuests → GQuestsComplete (repeat quests keep one row with the latest date) */
+  gup_complete_quest(unitUid: number, questId: number, repeat: boolean, now: number): number {
+    return this.db.transaction(() => {
+      if (this.db.query('DELETE FROM GQuests WHERE unit_uid = ? AND quest_id = ?').run(unitUid, questId).changes === 0) return -1;
+      this.db.query('INSERT INTO GQuestsComplete (unit_uid, quest_id, complete_date, repeat) VALUES (?, ?, ?, ?) ON CONFLICT(unit_uid, quest_id) DO UPDATE SET complete_date = excluded.complete_date')
+        .run(unitUid, questId, now, repeat ? 1 : 0);
+      return 0;
+    })();
+  }
+  /** P_GUnit_UPD_UnitClass_20131212(unit, class, ds1, ds2, page): new class + the two new default skills (level 1) on a page */
+  P_GUnit_UPD_UnitClass(unitUid: number, unitClass: number, ds1: number, ds2: number, page: number) {
+    this.db.query('UPDATE GUnit SET unit_class = ? WHERE unit_uid = ?').run(unitClass, unitUid);
+    const ins = this.db.query('INSERT INTO GSkill (unit_uid, page, skill_id, level, cs_point) VALUES (?, ?, ?, 1, 0) ON CONFLICT(unit_uid, page, skill_id) DO NOTHING');
+    for (const id of [ds1, ds2]) if (id > 0) ins.run(unitUid, page, id);
+  }
+  /** AddAPoint (quest reward m_iSP) */
+  addAPoint(unitUid: number, n: number) { this.db.query('UPDATE GUnitPVP SET apoint = apoint + ? WHERE unit_uid = ?').run(n, unitUid); }
+  /** P_GSkill_New_UPD: skill level / CSP of one page (level 0 = removed, P_GSkill_New_DEL) */
+  P_GSkill_New_UPD(unitUid: number, page: number, skills: { id: number; level: number; cs: number }[]) {
+    const up = this.db.query('INSERT INTO GSkill (unit_uid, page, skill_id, level, cs_point) VALUES (?, ?, ?, ?, ?) ON CONFLICT(unit_uid, page, skill_id) DO UPDATE SET level = excluded.level, cs_point = excluded.cs_point');
+    const del = this.db.query('DELETE FROM GSkill WHERE unit_uid = ? AND page = ? AND skill_id = ?');
+    this.db.transaction(() => { for (const s of skills) s.level > 0 ? up.run(unitUid, page, s.id, s.level, s.cs) : del.run(unitUid, page, s.id); })();
+  }
+  /** P_GSkillSlot_New_INS / P_GSkillSlot2_New_INS with the 4 ids (b = 1: slot B, keeps its end date) */
+  updateSkillSlot(unitUid: number, page: number, b: 0 | 1, ids: number[]) {
+    const s = [0, 1, 2, 3].map(i => ids[i] ?? 0);
+    this.db.query('INSERT INTO GSkillSlot (unit_uid, page, b, s0, s1, s2, s3) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(unit_uid, page, b) DO UPDATE SET s0 = excluded.s0, s1 = excluded.s1, s2 = excluded.s2, s3 = excluded.s3')
+      .run(unitUid, page, b, s[0]!, s[1]!, s[2]!, s[3]!);
+  }
+  /** P_GSkill_Expand_INS: one more page (default skills level 1, empty slot A row); the ED goes through WriteUnitInfoToDB */
+  P_GSkill_Expand_INS(unitUid: number, page: number, skills: number[]): number {
+    return this.db.transaction(() => {
+      const r = this.db.query('UPDATE GUnit SET skill_pages = ? WHERE unit_uid = ? AND skill_pages = ?').run(page, unitUid, page - 1);
+      if (r.changes === 0) return -1;
+      const ins = this.db.query('INSERT INTO GSkill (unit_uid, page, skill_id, level, cs_point) VALUES (?, ?, ?, 1, 0) ON CONFLICT(unit_uid, page, skill_id) DO NOTHING');
+      for (const id of skills) if (id > 0) ins.run(unitUid, page, id);
+      this.P_GSkillSlot_New_INS(unitUid, page);
+      return 0;
+    })();
+  }
+  /** P_GSkill_Expand_UPD: the active page */
+  setActiveSkillPage(unitUid: number, page: number) { this.db.query('UPDATE GUnit SET active_skill_page = ? WHERE unit_uid = ?').run(page, unitUid); }
+
   dungeonPlayList(unitUid: number) {
     return this.db.query<{ dungeon_id: number; play_times: number; clear_times: number }, [number]>('SELECT dungeon_id, play_times, clear_times FROM GDungeonPlay WHERE unit_uid = ? ORDER BY dungeon_id').all(unitUid);
   }

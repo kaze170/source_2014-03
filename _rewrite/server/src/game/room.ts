@@ -26,6 +26,7 @@ import { EV } from '../proto/gen/events';
 import { ERR } from '../proto/gen/errors';
 import { make } from '../proto/codec';
 import type {
+  KSubQuestInfo,
   KRoomInfo, KRoomSlotInfo, KRoomUserInfo, KStat, KNPCUnitReq, KEGS_STATE_CHANGE_GAME_START_NOT, KEGS_PLAY_START_NOT,
   KEGS_GAME_LOADING_NOT, KEGS_LEAVE_ROOM_NOT, KEGS_LEAVE_ROOM_ACK, KEGS_DUNGEON_STAGE_LOAD_NOT, KEGS_NPC_UNIT_CREATE_NOT,
   KEGS_NPC_UNIT_DIE_REQ, KEGS_NPC_UNIT_DIE_NOT, KEGS_DUNGEON_SUB_STAGE_CLEAR_ACK, KEGS_UPDATE_BUFF_INFO_IN_ROOM_NOT, KBuffInfo,
@@ -36,6 +37,7 @@ import type {
 import { type DungeonManager, type DungeonRng, type NextStage, defaultRng, CT, NUI_DUNGEON_CHECKER1, initNPCUnitReq, isTutorialDungeon, DungeonManager as DM } from '../data/dungeon';
 import { type DropTable, isDropDieState, NDS, MG, monsterTypeFactor, levelBalanceRate, isEventDungeon, isItemDropDungeon, canEventDrop } from '../data/drop';
 import type { ItemTemplet } from '../data/gamedata';
+import { type QuestData, type QuestTemplet, QT, SQT, isCollectionType } from '../data/quest';
 import { IT } from './inventory';
 import { dungeonResult, killWeight, weightByDungeonId, RANK } from './result';
 import { logger } from '../util/log';
@@ -92,6 +94,8 @@ export const LEAVE_ENDURANCE_DAMAGE = 2000;
 export interface RoomNpcDieNot {
   not: KEGS_NPC_UNIT_DIE_NOT;
   dungeonIdAndDif: number;
+  /** m_cDungeonMode (quest hunt check, doc 15 §2.3) */
+  dungeonMode: number;
   userCount: number;
   noDrop: boolean;
   subStageExpNpcNum: number;
@@ -166,6 +170,8 @@ export interface RoomDeps {
   drops?: DropTable;
   /** CXSLItemManager::GetItemTemplet */
   itemTemplet?: (itemId: number) => ItemTemplet | undefined;
+  /** CXSLQuestManager (quest item drops, doc 15 §2.5); without it no quest items drop */
+  quests?: QuestData;
 }
 
 /** KDungeonPlayInfo kept by KRoomUser::SetDungeonPlayInfo (EGS_DUNGEON_PLAY_INFO_TO_SERVER_NOT) */
@@ -694,7 +700,7 @@ export class DungeonRoom {
     }
     const not: KEGS_NPC_UNIT_DIE_NOT = { m_nDieNPCUID: req.m_nDieNPCUID, m_iNPCID: npc.m_NPCID, m_cAttUnitType: req.m_cAttUnitType, m_uiAttUnit: req.m_uiAttUnit, m_EXPList: new Map() };
     const base: Omit<RoomNpcDieNot, 'not' | 'decreaseEndurance'> = {
-      dungeonIdAndDif: this.dungeonIdAndDif, userCount: this.members().length, noDrop: npc.m_bNoDrop,
+      dungeonIdAndDif: this.dungeonIdAndDif, dungeonMode: this.dungeonMode, userCount: this.members().length, noDrop: npc.m_bNoDrop,
       subStageExpNpcNum: this.subStageExpNpc.get(this.subStageId) ?? 0,
     };
     if (!drops || npc.m_bNoDrop || !dropDie) {
@@ -747,7 +753,48 @@ export class DungeonRoom {
         const dn: KEGS_DROP_ITEM_NOT = { m_DropItemDataList: list, m_CreatePos: req.m_DiePos };
         x.link.send(EV.EGS_DROP_ITEM_NOT, dn);
       }
+      // quest items go straight into the inventory (GetQuestDropItem → ERM_GET_ITEM_INSERT_TO_INVENTORY_NOT, GIT_QUEST_ITEM)
+      for (const id of this.questDropItems(x, npc.m_NPCID)) { this.dropUidSeq++; x.link.insertItem(id); }
     }
+  }
+
+  /**
+   * KRoomUser::GetQuestDropItem (RoomUser.cpp L590; doc 15 §2.5): for each QUEST_ITEM_COLLECTION sub quest of the
+   * member's ongoing quests (EPIC above the level skipped) whose dungeon / kill NPC matches, with fewer items than needed
+   * and the lower groups done, rand()%10000+1 / 100 ≤ drop rate → one item (the count in the room grows at once).
+   */
+  private questDropItems(x: RoomUser, npcId: number): number[] {
+    const qd = this.deps.quests;
+    const ongoing = x.info.m_mapOngoingQuest;
+    if (!qd || ongoing.size === 0) return [];
+    const out: number[] = [];
+    for (const [qid, info] of ongoing) {
+      const t = qd.quest(qid);
+      if (!t || (t.type === QT.EPIC && t.playLevel > x.info.m_ucLevel)) continue;
+      for (const [sid, data] of info.m_mapSubQuestInfo) {
+        const s = qd.sub(sid);
+        if (!s || s.clearType !== SQT.QUEST_ITEM_COLLECTION) continue;
+        if (s.dungeons.size > 0 && !qd.isExistDungeonInSubQuest(sid, this.dungeonIdAndDif, s.upperDifficulty)) continue;
+        if (s.killNPCs.size > 0 && !s.killNPCs.has(npcId)) continue;
+        if (s.collectionNum <= data.m_iInInventoryItemCount || s.itemId <= 0) continue;
+        if (!roomBeforGroupDone(qd, t, sid, info)) continue;
+        const roll = (this.rng.rand() % 10000 + 1) / 100;
+        if (roll <= s.dropRate) { out.push(s.itemId); data.m_iInInventoryItemCount++; }
+      }
+    }
+    return out;
+  }
+
+  /** ERM_CHANGE_ROOM_USER_INFO_NOT-like update of a member's KRoomUserInfo (skills / class change, doc 15) */
+  updateUserInfo(unitUid: bigint, patch: Partial<KRoomUserInfo>) {
+    const m = this.user(unitUid);
+    if (m) m.info = { ...m.info, ...patch, m_nUnitUID: m.info.m_nUnitUID };
+  }
+
+  /** ERM_SET_QUEST_ITEM_INFO_NOT: the member's ongoing quests (GetOngoingQuestForRoom) */
+  setQuestItemInfo(unitUid: bigint, ongoing: Map<number, KSubQuestInfo>) {
+    const m = this.user(unitUid);
+    if (m) m.info = { ...m.info, m_mapOngoingQuest: ongoing };
   }
 
   /** KDungeonRoom::CreateItemProcess (L1049): UID, left / speed from rand(); the Center draws no enchant (doc 14 §5.2) */
@@ -1184,4 +1231,21 @@ export class RoomManager {
   }
   start(intervalMs = 200) { this.timer ??= setInterval(() => this.tick(), intervalMs); this.timer.unref?.(); }
   stop() { if (this.timer) clearInterval(this.timer); this.timer = undefined; this.rooms.clear(); }
+}
+
+/** KRoomUser::CheckCompleteSubQuest_BeforGroup: the sub quests of lower groups are done (collection: enough items) */
+function roomBeforGroupDone(qd: QuestData, t: QuestTemplet, subId: number, info: KSubQuestInfo): boolean {
+  const g = qd.groupOf(t, subId);
+  if (g === 0) return false;
+  for (const [gi, v] of t.subGroups) {
+    if (gi >= g) continue;
+    for (const sid of v) {
+      const d = info.m_mapSubQuestInfo.get(sid);
+      if (!d || d.m_bSussece) continue;
+      const s = qd.sub(sid);
+      if (s && isCollectionType(s.clearType) && d.m_iInInventoryItemCount >= s.collectionNum) continue;
+      return false;
+    }
+  }
+  return true;
 }

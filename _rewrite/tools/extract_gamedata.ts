@@ -28,7 +28,10 @@ const SPECS: Spec[] = [
   { file: 'SkillData.lua', side: 'client', roots: ['g_pSkillTree'], keep: { AddDefaultSkill_LUA: null } },
   {
     file: 'NewSkillTempletVer2.lua', side: 'client', roots: ['g_pSkillTree'],
-    keep: { AddSkillTemplet_LUA: ['m_eID', 'm_eType', 'm_bGuildSkill', 'm_bBornSealed', 'm_iRequireLearnSkillPoint', 'm_iRequireUpgradeSkillPoint', 'm_RequireCharacterLevel'] },
+    keep: {
+      AddSkillTemplet_LUA: ['m_eID', 'm_eType', 'm_bGuildSkill', 'm_bBornSealed', 'm_iRequireLearnSkillPoint', 'm_iRequireUpgradeSkillPoint', 'm_RequireCharacterLevel'],
+      AddSkillTreeTemplet_LUA: null, // milestone 3 (doc 15 §1.3): XSLSkillTree.cpp L111
+    },
   },
   { file: 'StringFilter.lua', side: 'client', roots: ['StringFilter'], keep: { AddNickNameFilter: null, AddNickNameWordFilter: null, AddWordFilter: null, AddPostWordFilter: null } },
   {
@@ -64,6 +67,17 @@ const SPECS: Spec[] = [
   { file: 'StaticDropTable.lua', side: 'tw', roots: ['DropTable'], keep: { AddStaticDropInfo: null } },
   { file: 'EnchantTable.lua', side: 'tw', roots: ['EnchantItemManager'], keep: { AddDropRandomEnchantInfo: null } },
   { file: 'NPCTemplet.lua', side: 'client', roots: ['g_pUnitManager'], keep: { AddNPCTemplet: ['NPC_ID', 'IS_NPC'] } },
+  // milestone 3 (doc 15 §1): the quest scripts the HK GS loads (GSSimLayer.cpp L567–568) — keys read by
+  // CXSLQuestManager::AddQuestTemplet_LUA / AddSubQuestTemplet_LUA (XSLQuestManager.cpp L47 / L424); texts are dropped
+  {
+    file: 'FieldQuest.lua', side: 'client', roots: ['g_pQuestManager'],
+    keep: {
+      AddQuestTemplet_LUA: ['m_iID', 'm_iServerGroupID', 'm_eQuestType', 'm_eStartNPCID', 'm_eEndNPCID', 'm_eRepeatType', 'm_bIsPcBang', 'm_bIsTimeEvent',
+        'm_vecAcceptRewardItem', 'm_iPlayLevel', 'm_iAfterQuestID', 'm_iRandomGroupID', 'm_bIsAccount', 'QuestCondition', 'm_vecSubQuest', 'm_vecSubQuest_Group',
+        'Reward', 'SelectReward'],
+    },
+  },
+  { file: 'FieldSubQuest.lua', side: 'client', roots: ['g_pQuestManager'], keep: { AddSubQuestTemplet_LUA: ['m_iID', 'm_eClearType', 'm_ClearCondition'] } },
 ];
 
 const PRELOAD = ['Enum.lua', 'DungeonEnum.lua'];
@@ -133,8 +147,11 @@ function stripBom(s: string) { return s.charCodeAt(0) === 0xfeff ? s.slice(1) : 
 
 mkdirSync(outDir, { recursive: true });
 const pre = PRELOAD.map(f => stripBom(readFileSync(join(clientDir, f), 'utf8')));
-const index: Record<string, { source: string; calls: number; sha256: string }> = {};
-for (const spec of SPECS) {
+// ONLY=a.lua,b.lua re-extracts just those scripts and merges index.json (when only some KOMs are at hand)
+const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
+const index: Record<string, { source: string; calls: number; sha256: string }> =
+  ONLY && existsSync(join(outDir, 'index.json')) ? JSON.parse(readFileSync(join(outDir, 'index.json'), 'utf8')) : {};
+for (const spec of SPECS.filter(sp => !ONLY || ONLY.has(sp.file))) {
   const path = join(spec.side === 'client' ? clientDir : twDir, spec.file);
   const raw = readFileSync(path);
   const sha256 = createHash('sha256').update(raw).digest('hex');
@@ -213,7 +230,7 @@ end
 if type(STAGE_LIST) ~= 'table' then return 'null' end
 return __ENC(filter(STAGE_LIST, 0))
 `;
-{
+if (!ONLY) {
   const dd = JSON.parse(readFileSync(join(outDir, 'DungeonData.json'), 'utf8')) as { calls: [string, ...unknown[]][] };
   const names = [...new Set(dd.calls.filter(c => c[0] === 'AddDungeonData').map(c => (c[1] as Record<string, unknown>)?.dataFileName)
     .filter((n): n is string => typeof n === 'string' && n !== ''))].sort();

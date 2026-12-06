@@ -266,6 +266,37 @@ export class Inventory {
     return out;
   }
 
+  /**
+   * KInventory::IsEnoughSpaceExist (doc 15 §2.4): every id fits by stacking onto items of the same id (PT_QUANTITY up
+   * to the templet quantity) and into the free slots of its category. Nothing is changed; unknown templets fail.
+   */
+  enoughSpace(req: ReadonlyMap<number, number>, templ: TempletOf): boolean {
+    const free = this.freeSlots();
+    for (const [id, qty0] of [...req].sort((a, b) => a[0] - b[0])) {
+      const t = templ(id);
+      if (!t) return false;
+      let qty = qty0;
+      if (qty <= 0) continue;
+      const cat = suitableCategory(t);
+      let perSlot = 1;
+      if (t.periodType === PT.QUANTITY) {
+        perSlot = Math.max(1, t.quantity);
+        for (const uid of this.slots.get(cat) ?? []) {
+          if (uid === 0n) continue;
+          const it = this.items.get(uid)!;
+          if (it.m_kItemInfo.m_iItemID === id) qty -= Math.max(0, t.quantity - it.m_kItemInfo.m_iQuantity);
+        }
+      }
+      while (qty > 0) {
+        const n = free.get(cat) ?? 0;
+        if (n <= 0) return false;
+        free.set(cat, n - 1);
+        qty -= perSlot;
+      }
+    }
+    return true;
+  }
+
   /** KInventory::IncreaseQuantity: PT_QUANTITY only, up to the templet quantity; returns the increase */
   increaseQuantity(uid: bigint, n: number, templ: TempletOf): number {
     const it = this.items.get(uid);

@@ -19,6 +19,8 @@ import type {
 } from '../proto/gen/types';
 import type { GameDB } from '../db/game';
 import { type GameData, VMI, isBattleFieldID, isVillageMapID, isRestFieldID } from '../data/gamedata';
+import { UserQuestManager } from './quest';
+import type { UnitSkills } from './skill';
 import { Inventory, itemInfoFromRow, ST, type ItemPosition } from './inventory';
 import { pvpRankForClient } from './pvp';
 import { fmtLocal, parseLocal, NO_DATE } from '../util/time';
@@ -106,6 +108,13 @@ export interface SelectedUnit {
   dungeonClearInfo: Map<number, KDungeonClearInfo>;
   /** EXP / ED / level as last written to the DB (WriteUnitInfoToDB change values) */
   saved: { exp: number; ed: number; level: number; spirit: number };
+  // ---- milestone 3 (doc 15) ----
+  /** KUserSkillTree: pages, active page, slot B, unsealed skills */
+  skill: UnitSkills;
+  /** KUserQuestManager */
+  quests: UserQuestManager;
+  /** m_iAPoint (quest reward m_iSP) */
+  apoint: number;
 }
 
 /** KUserDungeonManager::GetHenirRewardCountInfo (EGS_SELECT_UNIT_5_NOT / EGS_HENIR_REWARD_COUNT_NOT) */
@@ -233,7 +242,10 @@ export function selectUnit(ctx: SelectUnitContext, unitUid: bigint): SelectUnitR
   const blacklist = game.gup_select_blacklist(uid).map(r => ({ m_iUnitUID: BigInt(r.target_uid), m_wstrNickName: r.nick }));
   // gup_get_Character_Count: m_mapCharGameCount is cleared before sending; only CGCT_SELECT_CHAR is used in v1
   const charCount = new Map<number, number>(game.gup_get_Character_Count(uid).map(r => [r.log_type, r.value]));
-  const completeQuests: KCompleteQuestInfo[] = game.gup_get_quest_complete_lists(uid).map(r => ({ m_iQuestID: r.quest_id, m_iCompleteCount: 1, m_tCompleteDate: BigInt(r.complete_date) }));
+  // SetUnitQuest (doc 15 §2.2): GQuests → instances (unknown templets dropped), GQuestsComplete → completed list
+  const quests = new UserQuestManager(gd.quests, unitUid);
+  quests.load(game.gup_get_quest_list(uid), game.gup_get_quest_complete_lists(uid));
+  const completeQuests: KCompleteQuestInfo[] = quests.completeList();
 
   // play status (P_GUnitPlayInfo_SEL; the row always exists) + cool times (P_GCoolTime_SEL)
   const status: KGamePlayStatus = make<KGamePlayStatus>('KGamePlayStatus', {
@@ -361,6 +373,11 @@ export function selectUnit(ctx: SelectUnitContext, unitUid: bigint): SelectUnitR
     resStone: ex.res_stone, spirit: info.spirit, henirNormal: henir.normal,
     info: kUnitInfo, spiritUpdated: !!info.spirit_updated, dungeonPlay: mapDungeonPlay, dungeonClearInfo: mapDungeonClear,
     saved: { exp: info.exp, ed: info.ed, level, spirit: info.spirit },
+    skill: {
+      pages, active: activePage, available: pagesAvailable, maxCS, unsealed: new Set(vecSkillUnsealed), slotBEnd: slotBEndTime,
+      slotBEndText: kUnitInfo.m_UnitSkillData.m_wstrSkillSlotBEndDate, slotBState, notes: mapSkillNote,
+    },
+    quests, apoint: pvp.apoint,
   };
 
   const not1 = make<KEGS_SELECT_UNIT_1_NOT>('KEGS_SELECT_UNIT_1_NOT', {
@@ -374,7 +391,7 @@ export function selectUnit(ctx: SelectUnitContext, unitUid: bigint): SelectUnitR
     // SendSelectUnitACK copies the system values (KGameSysVal), not the unit's own state
     m_bIsNewUnitTradeBlock: sv.newUnitTradeBlock, m_iNewUnitTradeBlockDay: sv.newUnitTradeBlockDay, m_iNewUnitTradeBlockUnitClass: sv.newUnitTradeBlockUnitClass,
   });
-  const not2 = make<KEGS_SELECT_UNIT_2_NOT>('KEGS_SELECT_UNIT_2_NOT', { m_iOK: ERR.NET_OK, m_vecQuest: [], m_vecCompletQuest: completeQuests });
+  const not2 = make<KEGS_SELECT_UNIT_2_NOT>('KEGS_SELECT_UNIT_2_NOT', { m_iOK: ERR.NET_OK, m_vecQuest: quests.questList(), m_vecCompletQuest: completeQuests });
   const not3 = make<KEGS_SELECT_UNIT_3_NOT>('KEGS_SELECT_UNIT_3_NOT', { m_iOK: ERR.NET_OK, m_vecMission: [], m_vecTitle: vecTitle });
   const deny = ex.deny_opt ?? new Uint8Array(6);
   const not4 = make<KEGS_SELECT_UNIT_4_NOT>('KEGS_SELECT_UNIT_4_NOT', {
