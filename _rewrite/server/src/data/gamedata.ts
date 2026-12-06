@@ -67,12 +67,32 @@ export interface BattleFieldInfo { id: number; enterVillage: number; returnVilla
 /** CheckRequireData result: iOK = NetError (NET_OK / ERR_FIELD_00 / _05 / _06) */
 export interface FieldError { iOK: number; limitLevel: number; requireDungeon: number }
 
-/** CXSLItem::ItemTemplet fields the server reads (Items.json from item.kim, doc 14 §5.6) */
+/** the five stat values of an item / table row (KStat order: HP, physic atk, magic atk, physic def, magic def) */
+export interface Stat5 { hp: number; atkP: number; atkM: number; defP: number; defM: number }
+
+/** CXSLItem::ItemTemplet fields the server reads (Items.json from item.kim, doc 14 §5.6, doc 17 §1.1) */
 export interface ItemTemplet {
   id: number; type: number; grade: number; periodType: number; eqipPosition: number; fashion: boolean; isPcBang: boolean;
   quantity: number; endurance: number; enduranceDamageMin: number; enduranceDamageMax: number; maxSealCount: number;
   canEnchant: boolean; useLevel: number; unitType: number; unitClass: number; name: string;
+  // ---- milestone 5 (doc 17 §1.1) ----
+  price: number; pricePvPPoint: number; shopPriceType: number; buyPvpRankCondition: number; setId: number;
+  /** m_RepairED (float32) */
+  repairED: number; repairVP: number; useType: number; useCondition: number; coolTime: number; buffId: number; itemLevel: number;
+  canUseInventory: boolean; noEquip: boolean;
+  /** m_Stat (float) */
+  stat: Stat5;
+  /**
+   * m_kStatRelationLevel as the server reads it: the magic defence level is always 0 because Item.lua is read with the
+   * key "m_byDefMagicRelLV " (trailing space, XSLItemManager.cpp L279; doc 17 §1.2)
+   */
+  relLv: Stat5;
+  /** SStatRelationLevel::m_bIsCommonItem: any relation level ≠ 0 */
+  isCommon: boolean;
 }
+
+/** CXSLCharacterStatTable (CharacterStatTable.lua; doc 17 §3.2): three tables of relative stats */
+export interface CharStatTable { eqip: Map<number, Stat5>; unitType: Map<number, Stat5>; unitClass: Map<number, Stat5> }
 
 export class GameData {
   /** level → { need, total } (ExpTable.cpp AddExpTable_LUA) */
@@ -107,6 +127,14 @@ export class GameData {
   readonly items = new Map<number, ItemTemplet>();
   /** Center drop tables + EnchantTable + NPCTemplet (src/data/drop.ts, doc 14 §2) */
   readonly drops = new DropTable();
+  // ---- milestone 5 (doc 17) ----
+  /** CXSLItemManager::m_setNpcSellEDItemList (ShopItem.lua SALE_ITEM + SALE_ITEM_NPC[].ITEM_LIST) */
+  readonly npcSellItems = new Set<number>();
+  /** CXSLEnchantItemManager::m_mapEnchantRate (EnchantTable.lua SetEnchantRate) */
+  readonly enchantRate = new Map<number, number>();
+  readonly charStat: CharStatTable = { eqip: new Map(), unitType: new Map(), unitClass: new Map() };
+  /** CXSLEDInventoryExpand::m_mapInventoryGradeED: expansion step (1 = first) → ED */
+  readonly inventoryGradeED = new Map<number, number>();
 
   static load(dir: string): GameData {
     const g = new GameData();
@@ -139,6 +167,10 @@ export class GameData {
     g.drops.loadStaticDrop(calls('StaticDropTable'));
     g.drops.loadEnchant(calls('EnchantTable'));
     g.drops.loadNpcTemplets(calls('NPCTemplet'));
+    g.loadShopItems(calls('ShopItem'));
+    g.loadEnchantRate(calls('EnchantTable'));
+    g.loadCharStat(calls('CharacterStatTable'));
+    g.loadInventoryExpand(calls('EDInventoryExpand'));
     // DropData.lua (notify items / ManyEDDropNpc event off in TW) has no effect in v1
     return g;
   }
@@ -155,17 +187,87 @@ export class GameData {
       id: at('ItemID'), type: at('ItemType'), grade: at('ItemGrade'), period: at('PeriodType'), pos: at('EqipPosition'), fashion: at('Fashion'),
       pc: at('IsPcBang'), q: at('Quantity'), e: at('Endurance'), dmin: at('EnduranceDamageMin'), dmax: at('EnduranceDamageMax'),
       seal: at('MaxSealCount'), ench: at('CanEnchant'), lv: at('UseLevel'), ut: at('UnitType'), uc: at('UnitClass'), name: at('Name'),
+      price: at('Price'), pvp: at('PricePvPPoint'), spt: at('ShopPriceType'), rank: at('BuyPvpRankCondition'), set: at('SetID'),
+      rED: at('RepairED'), rVP: at('RepairVP'), useType: at('UseType'), useCond: at('UseCondition'), cool: at('CoolTime'), buff: at('BuffID'),
+      ilv: at('ItemLevel'), inv: at('CanUseInventory'), noEq: at('NoEquip'),
+      st: ['StatHP', 'StatAtkPhysic', 'StatAtkMagic', 'StatDefPhysic', 'StatDefMagic'].map(at),
+      rl: ['RelLvHP', 'RelLvAtkPhysic', 'RelLvAtkMagic', 'RelLvDefPhysic', 'RelLvDefMagic'].map(at),
     };
+    const s5 = (r: unknown[], i: number[]): Stat5 => ({ hp: n(r, i[0]!), atkP: n(r, i[1]!), atkM: n(r, i[2]!), defP: n(r, i[3]!), defM: n(r, i[4]!) });
     const n = (r: unknown[], i: number) => (typeof r[i] === 'number' ? r[i] as number : 0);
     for (const r of rows) {
       const id = n(r, ix.id);
       if (this.items.has(id)) continue;
+      const relLv = { ...s5(r, ix.rl), defM: 0 }; // "m_byDefMagicRelLV " (doc 17 §1.2)
       this.items.set(id, {
         id, type: n(r, ix.type), grade: n(r, ix.grade), periodType: n(r, ix.period), eqipPosition: n(r, ix.pos), fashion: n(r, ix.fashion) !== 0,
         isPcBang: n(r, ix.pc) !== 0, quantity: n(r, ix.q), endurance: n(r, ix.e), enduranceDamageMin: n(r, ix.dmin), enduranceDamageMax: n(r, ix.dmax),
         maxSealCount: n(r, ix.seal), canEnchant: n(r, ix.ench) !== 0, useLevel: n(r, ix.lv), unitType: n(r, ix.ut), unitClass: n(r, ix.uc),
         name: typeof r[ix.name] === 'string' ? r[ix.name] as string : '',
+        price: n(r, ix.price), pricePvPPoint: n(r, ix.pvp), shopPriceType: n(r, ix.spt), buyPvpRankCondition: n(r, ix.rank), setId: n(r, ix.set),
+        repairED: Math.fround(n(r, ix.rED)), repairVP: n(r, ix.rVP), useType: n(r, ix.useType), useCondition: n(r, ix.useCond), coolTime: n(r, ix.cool),
+        buffId: n(r, ix.buff), itemLevel: n(r, ix.ilv), canUseInventory: n(r, ix.inv) !== 0, noEquip: n(r, ix.noEq) !== 0,
+        stat: s5(r, ix.st), relLv, isCommon: relLv.hp !== 0 || relLv.atkP !== 0 || relLv.atkM !== 0 || relLv.defP !== 0,
       });
+    }
+  }
+
+  // ---- milestone 5 (doc 17 §1) ------------------------------------------------------------------
+
+  /** CXSLItemManager::AddShopItemList_LUA (XSLItemManager.cpp L961): every SALE_ITEM / SALE_ITEM_NPC ITEM_LIST id */
+  private loadShopItems(c: Call[]) {
+    const ints = (v: unknown): number[] => { // KLuaManager::GetValue(i) loop: stops at the first non-number
+      const out: number[] = [];
+      for (const x of Array.isArray(v) ? v : []) { if (typeof x !== 'number') break; out.push(Math.trunc(x)); }
+      return out;
+    };
+    for (const [m, t] of c) {
+      if (m !== 'AddShopItemList_LUA') continue;
+      const tb = (t ?? {}) as Tbl;
+      if (typeof tb['VILLIAGE_ID'] !== 'number') continue; // LUA_GET_VALUE_RETURN → end_proc
+      for (const id of ints(tb['SALE_ITEM'])) this.npcSellItems.add(id);
+      for (const npc of Array.isArray(tb['SALE_ITEM_NPC']) ? tb['SALE_ITEM_NPC'] as Tbl[] : []) {
+        if (typeof npc?.['NPC_ID'] !== 'number') break; // goto end_proc (the ids before stay inserted)
+        for (const id of ints(npc['ITEM_LIST'])) this.npcSellItems.add(id);
+      }
+    }
+  }
+
+  /** CXSLEnchantItemManager::SetEnchantRate_LUA: 0 ≤ level ≤ MAX_ENCHANT_LEVEL, rate ≥ 0, first wins */
+  private loadEnchantRate(c: Call[]) {
+    for (const [m, lv, r] of c) {
+      if (m !== 'SetEnchantRate' || typeof lv !== 'number' || typeof r !== 'number') continue;
+      if (lv < 0 || lv > 20 || r < 0 || this.enchantRate.has(lv)) continue;
+      this.enchantRate.set(Math.trunc(lv), Math.fround(r));
+    }
+  }
+
+  /** CXSLCharacterStatTable::OpenScriptFile_CharacterStatTable (XSLCharacterStatTable.cpp L40): rows {type, atkP, defP, atkM, defM, hp} up to type NONE */
+  private loadCharStat(c: Call[]) {
+    const read = (name: string, into: Map<number, Stat5>) => {
+      const rows = c.find(x => x[0] === name)?.[1];
+      for (const row of Array.isArray(rows) ? rows as unknown[][] : []) {
+        const v = (i: number) => (typeof row[i] === 'number' ? Math.fround(row[i] as number) : 0);
+        const type = typeof row[0] === 'number' ? row[0] : 0;
+        if (type === 0) break;
+        if (!into.has(type)) into.set(type, { atkP: v(1), defP: v(2), atkM: v(3), defM: v(4), hp: v(5) });
+      }
+    };
+    read('EQIP_POSITION_RELATIVE_STAT_TABLE', this.charStat.eqip);
+    read('CHARACTER_RELATIVE_STAT_TABLE', this.charStat.unitType);
+    read('SECOND_CLASS_RELATIVE_STAT_TABLE', this.charStat.unitClass);
+  }
+
+  /** CXSLEDInventoryExpand::AddInventoryGradeED_LUA: GRADE_ED = { { GRADE, ED }, … } */
+  private loadInventoryExpand(c: Call[]) {
+    for (const [m, t] of c) {
+      if (m !== 'AddInventoryGradeED') continue;
+      const rows = ((t ?? {}) as Tbl)['GRADE_ED'];
+      for (const r of Array.isArray(rows) ? rows as Tbl[] : []) {
+        const g = luaInt(r, 'GRADE', -1), ed = luaInt(r, 'ED', -1);
+        if (g === -1 || ed === -1) break;
+        if (!this.inventoryGradeED.has(g)) this.inventoryGradeED.set(g, ed);
+      }
     }
   }
 

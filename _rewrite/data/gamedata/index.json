@@ -86,7 +86,7 @@
  },
  "EnchantTable": {
   "source": "tw/EnchantTable.lua",
-  "calls": 10,
+  "calls": 31,
   "sha256": "604a03b3ac05858c3c2673d665417ce2bb6d83fb88de608ff8bf4fd61d66ef46"
  },
  "NPCTemplet": {
@@ -113,5 +113,20 @@
   "source": "client/FieldSubQuest.lua",
   "calls": 3259,
   "sha256": "6a2e1aeb1497c85b59c9026d220506a8083b7e767c3e8a620145d06b4132e731"
+ },
+ "ShopItem": {
+  "source": "client/ShopItem.lua",
+  "calls": 27,
+  "sha256": "110a70e7c009116c0eb28179aebfb06cd2335749c3bdf3564e3eb0a7d72357ef"
+ },
+ "CharacterStatTable": {
+  "source": "client/CharacterStatTable.lua",
+  "calls": 3,
+  "sha256": "c3780121cff41e0f521fa81b104e4dfd62ff02a3d7d5219d58f4147e73a2746f"
+ },
+ "EDInventoryExpand": {
+  "source": "tw/EDInventoryExpand.lua",
+  "calls": 1,
+  "sha256": "224cc5deb18c72270a9aef7eef1160a78b1cab0b65c724148a1e338536c8e2fe"
  }
 }

@@ -6,7 +6,7 @@
 import type { FieldInfo } from '../data/gamedata';
 import { EV } from '../proto/gen/events';
 import { ERR } from '../proto/gen/errors';
-import type { KFieldUserInfo, KFieldFrameInfo, VECTOR3 } from '../proto/gen/types';
+import type { KFieldUserInfo, KFieldFrameInfo, VECTOR3, KInventoryItemInfo, KInventoryItemSimpleInfo } from '../proto/gen/types';
 
 export type Deliver = (uids: bigint[], eventId: number, body: unknown) => void;
 
@@ -236,6 +236,19 @@ export class Field {
     if (added.length || removed.length) this.sectorNot([uid], added, removed);
     const dest = [...new Set([uid, ...u.broadcastDestination()])].filter(x => this.users.has(x));
     this.deliver(dest, EV.EGS_UPDATE_PARTY_UID_NOT, { m_iUnitUID: uid, m_iPartyUID: partyUid });
+  }
+
+  /**
+   * ERM_CHANGE_EQUIPPED_ITEM_IN_FIELD_NOT (Field.cpp L442; doc 17 §2.7): the field user's equipped list / title are
+   * replaced and ETR_CHANGE_EQUIPPED_ITEM_IN_FIELD_NOT goes to the broadcast destination + the sender
+   */
+  changeEquipped(uid: bigint, equipped: KInventoryItemSimpleInfo[], slots: KInventoryItemInfo[], titleId: number) {
+    const u = this.users.get(uid);
+    if (!u) return;
+    u.info.m_iTitleID = titleId;
+    u.info.m_vecEquippedItem = equipped;
+    const dest = [...u.broadcastDestination().filter(x => this.users.has(x)), uid];
+    this.deliver(dest, EV.EGS_CHANGE_EQUIPPED_ITEM_IN_FIELD_NOT, { m_iUnitUID: uid, m_vecInventorySlotInfo: slots, m_iEquippedTitleID: titleId });
   }
 
   /** ERM_OPTION_UPDATE_NOT (not sent by the GS in this version: OPTION_UPDATE is GS-local, 09 §13.4) */

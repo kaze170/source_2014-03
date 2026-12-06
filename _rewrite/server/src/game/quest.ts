@@ -279,6 +279,24 @@ export class UserQuestManager {
     h.questItemInfoChanged();
   }
 
+  /**
+   * KUserQuestManager::CountUseItem (L4175; doc 17 §2.6): quick-slot use of an item in m_listUseItemID raises the clear
+   * data up to m_iUseItemCnt; the dungeon / battle-field sets restrict where. Only changed quests are sent (M5-12).
+   */
+  countUseItem(h: QuestHost, dungeonIdAndDif: number, itemId: number) {
+    this.progress(h, [SQT.ITEM_USE], (s, si) => {
+      if (s.dungeons.size > 0) {
+        if (!this.data.isExistDungeonInSubQuest(s.id, dungeonIdAndDif, s.upperDifficulty)) return false;
+      } else if (s.fields.size > 0 && !s.fields.has(h.mapId())) return false;
+      let changed = false;
+      for (const id of s.useItems) {
+        if (id === itemId && s.useItemNum > si.m_ucClearData) { si.m_ucClearData += 1; changed = true; }
+      }
+      if (s.useItemNum <= si.m_ucClearData && !si.m_bIsSuccess) { si.m_bIsSuccess = true; changed = true; }
+      return changed;
+    });
+  }
+
   /** Handler_EGS_TALK_WITH_NPC_REQ (L910) */
   talkWithNpc(h: QuestHost, npcId: number) {
     this.progress(h, [SQT.NPC_TALK], (s, si, t) => {

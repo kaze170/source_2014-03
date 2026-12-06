@@ -19,8 +19,11 @@ import { join } from 'node:path';
 
 const [clientDir = '/tmp/hk/lua', twDir = 'KncWX2Server/ServerResource/TW', outDir = '_rewrite/data/gamedata'] = process.argv.slice(2);
 
-/** script → { roots: recorder globals the script calls, keep: method → kept keys (null = keep the whole argument) } */
-interface Spec { file: string; side: 'client' | 'tw'; roots: string[]; keep: Record<string, string[] | null> }
+/**
+ * script → { roots: recorder globals the script calls, keep: method → kept keys (null = keep the whole argument),
+ * globals: global tables the C++ loader reads after DoFile (each becomes a call [name, value]) }
+ */
+interface Spec { file: string; side: 'client' | 'tw'; roots: string[]; keep: Record<string, string[] | null>; globals?: string[] }
 const SPECS: Spec[] = [
   { file: 'UnitTemplet.lua', side: 'client', roots: ['g_pUnitManager'], keep: { AddUnitTemplet: ['unitClass', 'unitType'] } },
   { file: 'ExpTable.lua', side: 'client', roots: ['g_pkExpTable'], keep: { AddExpTable_LUA: ['LEVEL', 'NEED_EXP', 'TOTAL_EXP'] } },
@@ -65,7 +68,16 @@ const SPECS: Spec[] = [
   { file: 'DropData.lua', side: 'tw', roots: ['DropTable'], keep: { AddNotifyDropItemInfo: null, SetNotifyDropItem: null, SetManyEDDropNpcEvent: null } },
   { file: 'NpcExpTable.lua', side: 'tw', roots: ['DropTable'], keep: { AddNpcExpTable: null } },
   { file: 'StaticDropTable.lua', side: 'tw', roots: ['DropTable'], keep: { AddStaticDropInfo: null } },
-  { file: 'EnchantTable.lua', side: 'tw', roots: ['EnchantItemManager'], keep: { AddDropRandomEnchantInfo: null } },
+  { file: 'EnchantTable.lua', side: 'tw', roots: ['EnchantItemManager'], keep: { AddDropRandomEnchantInfo: null, SetEnchantRate: null } },
+  // milestone 5 (doc 17 §1): NPC shop item set (CXSLItemManager::AddShopItemList_LUA; the server copy is not in the
+  // repository, the client script is used), the common-item stat tables (CXSLCharacterStatTable::OpenScriptFile reads
+  // three global tables) and the ED inventory expansion prices (CXSLEDInventoryExpand)
+  { file: 'ShopItem.lua', side: 'client', roots: ['g_pItemManager'], keep: { AddShopItemList_LUA: ['VILLIAGE_ID', 'SALE_ITEM', 'SALE_ITEM_NPC'] } },
+  {
+    file: 'CharacterStatTable.lua', side: 'client', roots: [], keep: {},
+    globals: ['EQIP_POSITION_RELATIVE_STAT_TABLE', 'CHARACTER_RELATIVE_STAT_TABLE', 'SECOND_CLASS_RELATIVE_STAT_TABLE'],
+  },
+  { file: 'EDInventoryExpand.lua', side: 'tw', roots: ['g_pEDInventoryExpand'], keep: { AddInventoryGradeED: null } },
   { file: 'NPCTemplet.lua', side: 'client', roots: ['g_pUnitManager'], keep: { AddNPCTemplet: ['NPC_ID', 'IS_NPC'] } },
   // milestone 3 (doc 15 §1): the quest scripts the HK GS loads (GSSimLayer.cpp L567–568) — keys read by
   // CXSLQuestManager::AddQuestTemplet_LUA / AddSubQuestTemplet_LUA (XSLQuestManager.cpp L47 / L424); texts are dropped
@@ -177,6 +189,7 @@ for (const spec of SPECS.filter(sp => !ONLY || ONLY.has(sp.file))) {
       if (k === null || k === undefined) return [m, ...args];
       return [m, ...args.map(a => (a && typeof a === 'object' && !Array.isArray(a)) ? Object.fromEntries(Object.entries(a).filter(([key]) => k.includes(key))) : a)];
     });
+    for (const g of spec.globals ?? []) calls.push([g, JSON.parse(lua.doStringSync(`return __ENC(${g})`) as string)]);
     const skipped = new Set(all.map(c => c[0]).filter(m => !(m in keep)));
     const out = { source: `${spec.side}/${spec.file}`, sha256, calls };
     // one call per line: small diffs when the source changes

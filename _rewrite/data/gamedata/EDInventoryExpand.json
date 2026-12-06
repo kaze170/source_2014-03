@@ -1,0 +1,3 @@
+{"source":"tw/EDInventoryExpand.lua","sha256":"224cc5deb18c72270a9aef7eef1160a78b1cab0b65c724148a1e338536c8e2fe","calls":[
+["AddInventoryGradeED",{"GRADE_ED":[{"ED":5000000,"GRADE":1},{"ED":10000000,"GRADE":2},{"ED":24000000,"GRADE":3},{"ED":75000000,"GRADE":4}]}]
+]}

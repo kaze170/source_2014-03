@@ -6,19 +6,56 @@ kim.py) carries the same templet fields (doc 14 §5, 99 L-notes). Only the colum
 
   ItemID ItemType ItemGrade PeriodType EqipPosition Fashion IsPcBang Quantity Endurance EnduranceDamageMin
   EnduranceDamageMax MaxSealCount CanEnchant UseLevel UnitType UnitClass Name
+  (milestone 5, doc 17 §1) Price PricePvPPoint ShopPriceType BuyPvpRankCondition SetID RepairED RepairVP UseType
+  UseCondition CoolTime BuffID ItemLevel CanUseInventory NoEquip StatHP StatAtkPhysic StatAtkMagic StatDefPhysic
+  StatDefMagic RelLvHP RelLvAtkPhysic RelLvAtkMagic RelLvDefPhysic RelLvDefMagic
+
+Stat* are the 5 floats of m_Stat (0 when the item has none), RelLv* the 5 bytes of m_kStatRelationLevel (the order of
+SStatRelationLevel, XSLItem.h L852). The server-side reading quirks (e.g. the "m_byDefMagicRelLV " key typo) are applied
+by the loader (gamedata.ts), not here.
 
 usage: slim_items.py <item.kim> [gamedata_dir]
 Output: {"source": "client/item.kim", "sha256": <sha256 of item.kim>, "fields": [...], "rows": [[...], ...]}
 rows are sorted by ItemID; booleans are 0/1.
 """
-import hashlib, json, os, sys
+import hashlib, json, os, struct, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kim import Kim  # noqa: E402
 
 FIELDS = ['ItemID', 'ItemType', 'ItemGrade', 'PeriodType', 'EqipPosition', 'Fashion', 'IsPcBang', 'Quantity',
           'Endurance', 'EnduranceDamageMin', 'EnduranceDamageMax', 'MaxSealCount', 'CanEnchant', 'UseLevel',
-          'UnitType', 'UnitClass', 'Name']
+          'UnitType', 'UnitClass', 'Name',
+          'Price', 'PricePvPPoint', 'ShopPriceType', 'BuyPvpRankCondition', 'SetID', 'RepairED', 'RepairVP', 'UseType',
+          'UseCondition', 'CoolTime', 'BuffID', 'ItemLevel', 'CanUseInventory', 'NoEquip',
+          'StatHP', 'StatAtkPhysic', 'StatAtkMagic', 'StatDefPhysic', 'StatDefMagic',
+          'RelLvHP', 'RelLvAtkPhysic', 'RelLvAtkMagic', 'RelLvDefPhysic', 'RelLvDefMagic']
+STAT_KEYS = ['BaseHP', 'AtkPhysic', 'AtkMagic', 'DefPhysic', 'DefMagic']
+
+
+def flat(it):
+    """kim.py item dict → the flat FIELDS values (floats are stored as the shortest repr of the float32)"""
+    d = dict(it)
+    st = it.get('Stat') or {}
+    for k, f in zip(STAT_KEYS, FIELDS[-10:-5]):
+        d[f] = f32(st.get(k, 0.0))
+    rl = it.get('StatRelLV') or [0, 0, 0, 0, 0]
+    for v, f in zip(rl, FIELDS[-5:]):
+        d[f] = v
+    d['RepairED'] = f32(it.get('RepairED', 0.0))
+    return d
+
+
+def f32(v):
+    if isinstance(v, float):
+        r = float(repr(struct.unpack('<f', struct.pack('<f', v))[0]))
+        for nd in range(1, 10):  # shortest decimal that round-trips through float32
+            c = round(v, nd)
+            if struct.pack('<f', c) == struct.pack('<f', v):
+                r = c
+                break
+        return int(r) if r == int(r) else r
+    return v
 
 
 def main():
@@ -31,7 +68,7 @@ def main():
     rows = []
     seen = set()
     for i in range(k.n):
-        it = k.item(i)
+        it = flat(k.item(i))
         iid = it['ItemID']
         if iid in seen:
             raise SystemExit(f'duplicate ItemID {iid}')

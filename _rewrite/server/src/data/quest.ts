@@ -76,6 +76,9 @@ export interface SubQuestTemplet {
   clearCount: number;
   learnNewSkillCount: number;
   spUseCount: number;
+  /** SQT_ITEM_USE (XSLQuestManager.cpp L1342): m_listUseItemID (ids > 0) / m_iUseItemCnt */
+  useItems: number[];
+  useItemNum: number;
 }
 
 const num = (t: Tbl | undefined, k: string, d: number): number => {
@@ -116,6 +119,7 @@ export class QuestData {
         itemId: num(c, 'm_iCollectionItemID', 0), collectionNum: num(c, 'm_iCollectionItemNum', 0), dropRate: flt(c, 'm_fQuestItemDropRate', 0),
         clearTime: num(c, 'm_iDungeonClearTime', 0), rank: num(c, 'm_eDungeonRank', 0), damage: num(c, 'm_iDungeonDamage', 0),
         clearCount: num(c, 'm_iDungeonClearCount', -1), learnNewSkillCount: num(c, 'm_iLearnNewSkillCount', 0), spUseCount: num(c, 'm_iSpUseCount', 0),
+        useItems: ids(c['m_listUseItemID']), useItemNum: num(c, 'm_iUseItemCnt', 0),
       });
     }
     for (const [m, t0] of questCalls) {

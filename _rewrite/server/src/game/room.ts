@@ -1086,6 +1086,48 @@ export class DungeonRoom {
     this.broadcast(EV.EGS_CHAR_LEVEL_UP_NOT, not);
   }
 
+  /**
+   * ERM_CHANGE_EQUIPPED_ITEM_IN_ROOM_NOT (Room.cpp L1564; doc 17 §2.7): S_WAIT / LOAD / PLAY / RESULT; the member's
+   * KRoomUserInfo is replaced; a dungeon room in S_WAIT broadcasts the field form, otherwise the room form
+   */
+  changeEquipped(info: KRoomUserInfo, slots: KInventoryItemInfo[]): void {
+    if (!this.inPlayStates) return;
+    const m = this.user(info.m_nUnitUID);
+    if (!m) return;
+    m.info = info;
+    if (this.state === RS.WAIT) {
+      this.broadcast(EV.EGS_CHANGE_EQUIPPED_ITEM_IN_FIELD_NOT, { m_iUnitUID: info.m_nUnitUID, m_vecInventorySlotInfo: slots, m_iEquippedTitleID: info.m_iTitleID });
+      return;
+    }
+    this.broadcast(EV.EGS_CHANGE_EQUIPPED_ITEM_IN_ROOM_NOT, {
+      m_cChangeEquippedPacketType: 1, m_UnitUID: info.m_nUnitUID, m_vecInventorySlotInfo: slots, m_kGameStat: info.m_kGameStat, m_iEquippedTitleID: info.m_iTitleID,
+    }); // CEPT_CHANGE_EQUIP
+  }
+
+  /** ERM_SET_UNIT_INFO_NOT (Room.cpp L1536): S_WAIT / LOAD / PLAY / RESULT; the member's KRoomUserInfo is replaced */
+  setUnitInfo(info: KRoomUserInfo): void {
+    if (!this.inPlayStates) return;
+    const m = this.user(info.m_nUnitUID);
+    if (m) m.info = info;
+  }
+
+  /** ERM_REPAIR_ITEM_NOT (Room.cpp L1717) → EGS_REPAIR_ITEM_NOT (KEGS_CHANGE_EQUIPPED_ITEM_IN_ROOM_NOT typedef) to everyone */
+  repairItemNot(unitUid: bigint, slots: KInventoryItemInfo[], gameStat: KStat): void {
+    if (!this.inPlayStates) return;
+    this.broadcast(EV.EGS_REPAIR_ITEM_NOT, { m_cChangeEquippedPacketType: 0, m_UnitUID: unitUid, m_vecInventorySlotInfo: slots, m_kGameStat: gameStat, m_iEquippedTitleID: 0 });
+  }
+
+  private get inPlayStates(): boolean { const st = this.state; return st === RS.WAIT || st === RS.LOAD || st === RS.PLAY || st === RS.RESULT; }
+
+  /** ERM_USE_QUICK_SLOT_NOT (DungeonRoom.cpp L5304): S_PLAY only; CheckPaymentUseItem is always false in v1 (doc 17 M5-11) */
+  useQuickSlotNot(unitUid: bigint, itemId: number): void {
+    if (this.state !== RS.PLAY) return;
+    this.broadcast(EV.EGS_USE_QUICK_SLOT_NOT, { m_UnitUID: unitUid, m_ItemID: itemId, m_bUseItemNeedPayment: false });
+  }
+
+  /** the room's S_WAIT test of ERM_CHECK_SELL_ED_ITEM_REQ (DungeonRoom.cpp L5671), inlined (doc 17 M5-9) */
+  get isWaiting(): boolean { return this.state === RS.WAIT; }
+
   /** ERM_ZERO_ENDURANCE_ITEM_IN_ROOM_NOT → broadcast EGS_ZERO_ENDURANCE_ITEM_IN_ROOM_NOT */
   zeroEnduranceItem(info: KRoomUserInfo, slots: KInventoryItemInfo[]): void {
     const m = this.user(info.m_nUnitUID);

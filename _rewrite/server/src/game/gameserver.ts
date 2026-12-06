@@ -30,6 +30,9 @@ import type {
   KEGS_CHANGE_MY_UNIT_INFO_NOT, KEGS_CHANGE_SKILL_INFO_IN_ROOM_NOT,
   KEGS_INVITE_PARTY_REQ, KEGS_INVITE_PARTY_REPLY_NOT, KEGS_LEAVE_PARTY_REQ, KEGS_PARTY_CHANGE_READY_REQ, KEGS_PARTY_CHANGE_DUNGEON_REQ,
   KEGS_PARTY_GAME_START_OPINION_CHECK_REPLY_NOT, KPartyUserInfo,
+  KEGS_CHANGE_INVENTORY_SLOT_ITEM_REQ, KEGS_BUY_ED_ITEM_REQ, KEGS_BUY_ED_ITEM_ACK, KEGS_SELL_ED_ITEM_REQ, KEGS_SELL_ED_ITEM_ACK,
+  KEGS_DELETE_ITEM_REQ, KEGS_DELETE_ITEM_ACK, KEGS_USE_QUICK_SLOT_REQ, KEGS_USE_QUICK_SLOT_ACK, KEGS_SORT_CATEGORY_ITEM_REQ,
+  KEGS_SORT_CATEGORY_ITEM_ACK, KEGS_REPAIR_ITEM_REQ, KEGS_REPAIR_ITEM_ACK, KEGS_EXPAND_BANK_SLOT_ED_ACK, KEGS_GET_NEXT_BANK_ED_ACK,
 } from '../proto/gen/types';
 import { PartyManager, PS, PT as PARTY_TYPE, RR, PARTY_MAX, type Party, type PartyGS, type PartyDungeonInfo } from './party';
 import type { QuestHost, CompletePlan } from './quest';
@@ -45,7 +48,7 @@ import { selectUnit, canEnterVillage, CGCT_SELECT_CHAR, henirRewardCount, unitTy
 import { RoomManager, RT, RS, roomTypeOfUid, emptyRoomUserInfo, defaultRoomInfo, type DungeonRoom, type RoomLink, type RoomNpcDieNot, type UpdateDungeonUnitInfo } from './room';
 import { isSinglePlayDungeon, isTutorialDungeon, defaultRng, DT, type DungeonRng } from '../data/dungeon';
 import { isEventDungeon } from '../data/drop';
-import { IT, PT, IG, suitableCategory, newItemInfo } from './inventory';
+import { IT, PT, IG, ST, SPT, SLOT_COUNT_ONE_LINE, EXPAND_CATEGORIES, suitableCategory, newItemInfo, emptySlotInfo, type UnitCtx } from './inventory';
 import { computeNewPvpRank, pvpRankForClient, PVPRANK } from './pvp';
 import { itemInfoFromRow } from './inventory';
 import { TRServer } from '../net/tr';
@@ -62,11 +65,15 @@ const log = logger('game');
 export const enum GS { ZERO = 0, INIT = 1, EXIT = 2, UID_UPDATED = 3, LOGINED = 4, CHECK_SECOND_PW = 5, SERVER_SELECT = 6, FIELD_MAP = 7, ROOM = 8 }
 
 /** SEnum::USER_AUTH_LEVEL (Common/Enum/Enum.h) */
+/** EGS_BUY_ED_ITEM_REQ: item ids the HK handler refuses with ERR_BUY_ED_ITEM_06 (GSUserInventory.cpp L129) */
+const BUY_BLOCKED_ITEMS = new Set([141000894, 67006451, 141000906, 141000895, 141000897, 141000802, 141000898]);
+
 export const UAL = { BLOCKED_9: -9, BLOCKED_2: -2, BLOCKED_1: -1, NORMAL: 0, SUPERIOR: 1, GM: 2, DEVELOPER: 3, SUPERDEVELOPER: 4 } as const;
 /** HACKING_CHECK_TYPE (subset) */
 export const HCT = {
   NPC_DIE: 1, GET_ITEM: 2, CANT_KILL_NPC: 3, KICK: 4, PLAY_START: 5, CLEAR_RESULT: 6, DUNGEON_STAGE_LOADING: 7, DUNGEON_CLEAR_TIME: 8,
   CHECK_MACHINE_ID: 13, CHECK_SEQUENCE_COUNT: 27, CHECK_GAME_VERSION: 28, CHECK_OVERLAP_ACCOUNT: 29, CHECK_BLOCK_MACHINE_ID: 32,
+  IMPOSSIBLE_SELL_ITEM: 39,
 } as const;
 /** CXSLItem::SI_RING_OF_PVP_REBIRTH / SI_RING_OF_PVP_REBIRTH_EVENT */
 const RING_OF_PVP_REBIRTH = [202410, 83000001];
@@ -139,6 +146,9 @@ export class GSUser {
   candidatePartyUid = 0n;
   /** EPM_SEND_UPDATE_PARTY_MEMBER_LIST_NOT: the party member UIDs (the field party set) */
   partyMembers: bigint[] = [];
+  // ---- milestone 5 (doc 17) ----
+  /** m_kTimer[TM_SORT_INVENTORY]: Date.now() of the last sort (KTimer starts at construction) */
+  lastSort = Date.now() - 3000;
   /** KRepeatEventFilter: REQ ids waiting for their ACK */
   private pending = new Map<number, number>(); // ackId -> reqId
   constructor(readonly s: Session, readonly gs: GameServer) {}
@@ -357,6 +367,16 @@ export class GameServer {
         case EV.EGS_PARTY_CHANGE_NUM_OF_PER_REQ: return this.onPartyOption(u, EV.EGS_PARTY_CHANGE_NUM_OF_PER_REQ, EV.EGS_PARTY_CHANGE_NUM_OF_PER_ACK, p => this.parties.changeNumOfPer(p, u.charUid, decodeEvent<number>(ev)));
         case EV.EGS_PARTY_CHANGE_CHECK_MIN_LEVEL_REQ: return this.onPartyOption(u, EV.EGS_PARTY_CHANGE_CHECK_MIN_LEVEL_REQ, EV.EGS_PARTY_CHANGE_CHECK_MIN_LEVEL_ACK,
           p => this.parties.changeCheckMinLevel(p, u.charUid, decodeEvent<boolean>(ev), idd => this.gd.dungeon.data.get(idd)?.minLevel ?? 0));
+        // ---- milestone 5: items and shop (doc 17) ----
+        case EV.EGS_CHANGE_INVENTORY_SLOT_ITEM_REQ: return this.onChangeInventorySlot(u, decodeEvent<KEGS_CHANGE_INVENTORY_SLOT_ITEM_REQ>(ev));
+        case EV.EGS_BUY_ED_ITEM_REQ: return this.onBuyEDItem(u, decodeEvent<KEGS_BUY_ED_ITEM_REQ>(ev));
+        case EV.EGS_SELL_ED_ITEM_REQ: return this.onSellEDItem(u, decodeEvent<KEGS_SELL_ED_ITEM_REQ>(ev));
+        case EV.EGS_DELETE_ITEM_REQ: return this.onDeleteItem(u, decodeEvent<KEGS_DELETE_ITEM_REQ>(ev));
+        case EV.EGS_USE_QUICK_SLOT_REQ: return this.onUseQuickSlot(u, decodeEvent<KEGS_USE_QUICK_SLOT_REQ>(ev));
+        case EV.EGS_SORT_CATEGORY_ITEM_REQ: return this.onSortCategory(u, decodeEvent<KEGS_SORT_CATEGORY_ITEM_REQ>(ev));
+        case EV.EGS_GET_NEXT_INVENTORY_ED_REQ: return this.onGetNextInventoryED(u);
+        case EV.EGS_EXPAND_INVENTORY_ED_REQ: return this.onExpandInventoryED(u);
+        case EV.EGS_REPAIR_ITEM_REQ: return this.onRepairItem(u, decodeEvent<KEGS_REPAIR_ITEM_REQ>(ev));
         default: s.log.warn(`unhandled event ${ev.id}`);
       }
     };
@@ -1034,10 +1054,19 @@ export class GameServer {
 
   /**
    * CalculateDungeonUnitStat (non-revision dungeon): m_kStat + skill + guild-skill + equipped + title + pet stats.
-   * v1: the item / title / skill stat tables are not extracted yet (09 §13.3), so this is m_kStat — the same value the
-   * select-unit play status uses. Revision dungeons (henir challenge, event dungeons: Lv1 stats) are not in v1.
+   * v1 (doc 17 §3): m_kStat + KInventory::GetEquippedStat; passive skill / title / pet stats are not in v1. Revision
+   * dungeons (henir challenge, event dungeons: Lv1 stats) are not in v1.
    */
-  private gameStat(unit: SelectedUnit): KStat { return { ...unit.stat }; }
+  private gameStat(unit: SelectedUnit): KStat {
+    const e = unit.inventory.equippedStat(this.unitCtx(unit), this.templ, this.gd.charStat, this.gd.enchantRate);
+    const b = unit.stat;
+    return {
+      m_iBaseHP: b.m_iBaseHP + e.m_iBaseHP, m_iAtkPhysic: b.m_iAtkPhysic + e.m_iAtkPhysic, m_iAtkMagic: b.m_iAtkMagic + e.m_iAtkMagic,
+      m_iDefPhysic: b.m_iDefPhysic + e.m_iDefPhysic, m_iDefMagic: b.m_iDefMagic + e.m_iDefMagic,
+    };
+  }
+
+  private unitCtx(unit: SelectedUnit): UnitCtx { return { level: unit.level, unitClass: unit.unitClass, unitType: unitTypeOf(unit.unitClass) }; }
 
   /** the room of a user in S_ROOM (undefined if the Center room no longer has the unit) */
   private myRoom(u: GSUser): DungeonRoom | undefined {
@@ -2179,5 +2208,240 @@ export class GameServer {
     }
     u.state = GS.EXIT;
     u.s.log.info(`closed (${reason})`);
+  }
+
+  // ---- milestone 5: items and shop (doc 17) -------------------------------------------------------
+
+  /** VERIFY_STATE_ACK: wrong state → ACK{ERR_WRONG_STATE_00} */
+  private verifyAck(u: GSUser, ackId: number, ...states: GS[]): boolean {
+    if (states.includes(u.state)) return true;
+    u.s.log.warn(`wrong state ${u.state}, ack ${ackId}`);
+    u.sendAckOK(ackId, ERR.ERR_WRONG_STATE_00);
+    return false;
+  }
+
+  /**
+   * the DB side of an inventory change (DBE_UPDATE_INVENTORY_ITEM_POS / QUANTITY / DELETE): positions of the changed
+   * items, quantities / endurance through WriteUnitInfoToDB, deleted items marked (doc 17 M5-2: written at once)
+   */
+  private persistItems(u: GSUser, changed: readonly KInventoryItemInfo[], deleted: readonly bigint[] = []) {
+    const unit = u.unit!;
+    const pos = new Map<bigint, { category: number; slotId: number }>();
+    for (const c of changed) {
+      const it = c.m_iItemUID !== 0n ? unit.inventory.items.get(c.m_iItemUID) : undefined;
+      if (!it) continue;
+      pos.set(it.m_iItemUID, { category: it.m_cSlotCategory, slotId: it.m_sSlotID });
+      u.dirtyItems.add(it.m_iItemUID);
+    }
+    try {
+      if (pos.size) this.game.updateItemPositions(Number(unit.uid), pos);
+      if (deleted.length) this.game.deleteOrUpdateQuantity(Number(unit.uid), deleted.map(uid => ({ uid, quantity: 0 })));
+    } catch (e) { u.s.log.error('item update:', e); }
+    this.writeUnitInfoToDB(u);
+  }
+
+  /** KGSUser::SendUpdateChangeEquippedItem( vec ) (GSUserFunction L5373): the E_EQUIP slots to the field or the room */
+  private sendUpdateChangeEquippedItem(u: GSUser, slots: readonly KInventoryItemInfo[]) {
+    const unit = u.unit;
+    if (!unit) return;
+    const eq = slots.filter(x => x.m_cSlotCategory === ST.E_EQUIP);
+    if (eq.length === 0) return;
+    if (u.state === GS.FIELD_MAP) {
+      if (u.fieldUid <= 0n) return;
+      this.fields.byUid.get(u.fieldUid)?.changeEquipped(u.charUid, unit.inventory.equippedSimple(), eq, unit.titleId);
+    } else if (u.state === GS.ROOM) {
+      this.myRoom(u)?.changeEquipped(this.roomUserInfo(u, unit), eq);
+    }
+  }
+
+  /** GSUserInventory.cpp L589 EGS_CHANGE_INVENTORY_SLOT_ITEM_REQ + DBE_CHANGE_INVENTORY_SLOT_ITEM_ACK (L739) */
+  private onChangeInventorySlot(u: GSUser, req: KEGS_CHANGE_INVENTORY_SLOT_ITEM_REQ) {
+    if (!u.verify(GS.FIELD_MAP, GS.ROOM)) return;
+    const unit = u.unit;
+    const fail = () => u.send(EV.EGS_CHANGE_INVENTORY_SLOT_ITEM_ACK, { m_vecInventorySlotInfo: [] });
+    if (!unit) return fail();
+    // IsInventoryOnly: no such item in v1; the share bank is not in v1 (doc 17 M5-10)
+    if (req.m_cFromSlotType === ST.SHARE_BANK || req.m_cToSlotType === ST.SHARE_BANK) return fail();
+    const coolTimeCheck = u.state === GS.ROOM && this.myRoom(u)?.state === RS.PLAY; // GetUnitState() == CUS_DUNGEON_PLAY
+    const r = unit.inventory.moveItem(req.m_cFromSlotType, req.m_iFromSlotID, req.m_cToSlotType, req.m_iToSlotID, this.unitCtx(unit), this.templ, coolTimeCheck, Date.now());
+    if (!r.ok) return fail();
+    this.persistItems(u, r.changed, r.deleted);
+    u.send(EV.EGS_CHANGE_INVENTORY_SLOT_ITEM_ACK, { m_vecInventorySlotInfo: r.changed });
+    this.sendUpdateChangeEquippedItem(u, r.changed);
+  }
+
+  /** GSUserInventory.cpp L51 EGS_BUY_ED_ITEM_REQ + DBE_BUY_ED_ITEM_ACK (L259) */
+  private onBuyEDItem(u: GSUser, req: KEGS_BUY_ED_ITEM_REQ) {
+    if (!u.verifyRepeat(EV.EGS_BUY_ED_ITEM_REQ, EV.EGS_BUY_ED_ITEM_ACK, GS.FIELD_MAP, GS.ROOM)) return;
+    const unit = u.unit;
+    const ack = (iOK: number) => u.sendAckOK(EV.EGS_BUY_ED_ITEM_ACK, iOK);
+    if (!unit) return ack(ERR.ERR_BUY_ED_ITEM_05);
+    if (req.m_bDebug && u.authLevel < UAL.GM) return ack(ERR.ERR_VERIFY_12);
+    for (const id of req.m_mapItem.keys()) if (BUY_BLOCKED_ITEMS.has(id)) return ack(ERR.ERR_BUY_ED_ITEM_06);
+    const inv = unit.inventory;
+    const r = inv.prepareBuy(req.m_mapItem, req.m_bDebug, req.m_sPeriod,
+      { ed: unit.ed, apoint: unit.apoint, pvpRank: unit.rank, isNpcSellItem: id => this.gd.npcSellItems.has(id) }, this.templ);
+    if ('err' in r) {
+      u.s.log.warn(`EGS_BUY_ED_ITEM_REQ failed: ${r.err}`);
+      return ack(r.err);
+    }
+    unit.ed -= r.totalED;
+    if (r.totalPvP !== 0) {
+      unit.apoint -= r.totalPvP; unit.info.m_iAPoint = unit.apoint;
+      try { this.game.addAPoint(Number(unit.uid), -r.totalPvP); } catch (e) { u.s.log.error('AddAPoint:', e); }
+    }
+    for (const it of r.updated) u.dirtyItems.add(it.m_iItemUID);
+    const inserted: KInventoryItemInfo[] = [];
+    for (const info of r.newItems) {
+      const cat = suitableCategory(this.templ(info.m_iItemID));
+      const slot = inv.slotsOf(cat).indexOf(0n);
+      if (slot < 0) { u.s.log.error(`no slot for bought item ${info.m_iItemID}`); continue; }
+      try {
+        const uid = this.game.insertItem(Number(unit.uid), {
+          itemId: info.m_iItemID, usage: info.m_cUsageType, quantity: info.m_iQuantity, endurance: info.m_sEndurance, period: info.m_sPeriod,
+          enchant: 0, seal: 0, category: cat, slotId: slot,
+        });
+        const placed = inv.insertItemAt(uid, info, cat, slot);
+        if (placed) inserted.push(placed);
+      } catch (e) { u.s.log.error('DBE_BUY_ED_ITEM_REQ:', e); }
+    }
+    this.writeUnitInfoToDB(u);
+    u.send(EV.EGS_BUY_ED_ITEM_ACK, { m_iOK: ERR.NET_OK, m_iED: unit.ed, m_iAPoint: unit.apoint, m_vecInventorySlotInfo: [...r.updated, ...inserted] } satisfies KEGS_BUY_ED_ITEM_ACK);
+  }
+
+  /** GSUserInventory.cpp L304 EGS_SELL_ED_ITEM_REQ (+ ERM_CHECK_SELL_ED_ITEM inlined, M5-9) + ProcessSell (L5121) */
+  private onSellEDItem(u: GSUser, req: KEGS_SELL_ED_ITEM_REQ) {
+    if (!u.verifyRepeat(EV.EGS_SELL_ED_ITEM_REQ, EV.EGS_SELL_ED_ITEM_ACK, GS.FIELD_MAP, GS.ROOM)) return;
+    const unit = u.unit;
+    const ack = (iOK: number) => u.send(EV.EGS_SELL_ED_ITEM_ACK, { m_iOK: iOK, m_iED: unit?.ed ?? 0, m_kInventorySlotInfo: emptySlotInfo(0, 0) } satisfies KEGS_SELL_ED_ITEM_ACK);
+    if (!unit) return ack(ERR.ERR_SELL_ED_ITEM_05);
+    // GetTradeUID / GetPersonalShopUID: no trade / personal shop in v1
+    if (req.m_iQuantity < 0) return ack(ERR.ERR_SELL_ED_ITEM_05);
+    const it = unit.inventory.items.get(req.m_iItemUID);
+    const t = it ? this.templ(it.m_kItemInfo.m_iItemID) : undefined;
+    if (it && t) {
+      if (t.shopPriceType === SPT.NONE) {
+        ack(ERR.ERR_SELL_ED_ITEM_05);
+        u.hackReport(HCT.IMPOSSIBLE_SELL_ITEM); // HackUserRegRejectedUser: log only (doc 17 M5-9)
+        u.s.log.warn(`HCT_IMPOSSIBLE_SELL_ITEM: item ${t.id}`);
+        return;
+      }
+      if (t.shopPriceType === SPT.GP && t.type === IT.ACCESSORY && it.m_kItemInfo.m_sPeriod !== 0) return ack(ERR.ERR_SELL_ED_ITEM_05);
+    }
+    if (u.state === GS.ROOM && u.roomUid !== 0n && roomTypeOfUid(u.roomUid) === RT.DUNGEON) {
+      const room = this.myRoom(u);
+      if (!room || !room.isWaiting) return ack(ERR.ERR_ROOM_09);
+    }
+    const r = unit.inventory.processSell(req.m_iItemUID, req.m_iQuantity, unit.ed, this.templ);
+    if (!r) return ack(ERR.ERR_SELL_ED_ITEM_05);
+    unit.ed += r.ed;
+    if (r.deleted) this.persistItems(u, [], [req.m_iItemUID]);
+    else this.persistItems(u, [r.info]);
+    u.send(EV.EGS_SELL_ED_ITEM_ACK, { m_iOK: ERR.NET_OK, m_iED: unit.ed, m_kInventorySlotInfo: r.info } satisfies KEGS_SELL_ED_ITEM_ACK);
+    if (r.info.m_cSlotCategory === ST.E_EQUIP) this.sendUpdateChangeEquippedItem(u, [r.info]);
+  }
+
+  /** GSUserInventory.cpp L884 EGS_DELETE_ITEM_REQ + KInventory::DiscardItem (L4151) */
+  private onDeleteItem(u: GSUser, req: KEGS_DELETE_ITEM_REQ) {
+    if (!u.verify(GS.FIELD_MAP, GS.ROOM)) return;
+    const unit = u.unit;
+    if (!unit) return u.sendAckOK(EV.EGS_DELETE_ITEM_ACK, ERR.ERR_ITEM_04);
+    const r = unit.inventory.discard(req.m_iItemUID, req.m_iQuantity, u.authLevel >= UAL.GM, this.templ);
+    if ('err' in r) return u.send(EV.EGS_DELETE_ITEM_ACK, { m_iOK: r.err, m_kInventoryItemInfo: emptySlotInfo(0, 0) } satisfies KEGS_DELETE_ITEM_ACK);
+    if (r.deleted) this.persistItems(u, [], [req.m_iItemUID]);
+    else this.persistItems(u, [r.info]);
+    u.send(EV.EGS_DELETE_ITEM_ACK, { m_iOK: ERR.NET_OK, m_kInventoryItemInfo: r.info } satisfies KEGS_DELETE_ITEM_ACK);
+    this.questHost(u).questItemInfoChanged(); // SendUpdateDropQuestItemByIngQuest
+    if (r.info.m_cSlotCategory === ST.E_EQUIP) this.sendUpdateChangeEquippedItem(u, [r.info]);
+  }
+
+  /** GSUserInventory.cpp L961 EGS_USE_QUICK_SLOT_REQ + KInventory::UseQuickSlotItem (L4309) */
+  private onUseQuickSlot(u: GSUser, req: KEGS_USE_QUICK_SLOT_REQ) {
+    if (!u.verify(GS.ROOM)) return;
+    const unit = u.unit;
+    const r = unit?.inventory.useQuickSlot(req.m_sSlotID, this.templ, Date.now());
+    if (!unit || !r) return u.send(EV.EGS_USE_QUICK_SLOT_ACK, { m_iOK: ERR.ERR_ITEM_08, m_InventorySlotInfo: emptySlotInfo(0, 0), m_ItemID: 0 } satisfies KEGS_USE_QUICK_SLOT_ACK);
+    if (r.deleted !== null) this.persistItems(u, [], [r.deleted]);
+    else this.persistItems(u, [r.info]);
+    u.send(EV.EGS_USE_QUICK_SLOT_ACK, { m_iOK: ERR.NET_OK, m_InventorySlotInfo: r.info, m_ItemID: r.itemId } satisfies KEGS_USE_QUICK_SLOT_ACK);
+    if (u.roomUid === 0n) return;
+    unit.quests.countUseItem(this.questHost(u), u.dungeonGame.id + u.dungeonGame.difficulty, r.itemId);
+    this.myRoom(u)?.useQuickSlotNot(unit.uid, r.itemId);
+  }
+
+  /** GSUserInventory.cpp L4760 EGS_SORT_CATEGORY_ITEM_REQ + KInventory::SortCategory (L13296) */
+  private onSortCategory(u: GSUser, req: KEGS_SORT_CATEGORY_ITEM_REQ) {
+    if (!this.verifyAck(u, EV.EGS_SORT_CATEGORY_ITEM_ACK, GS.FIELD_MAP, GS.ROOM)) return;
+    const unit = u.unit;
+    const now = Date.now();
+    const ack = (a: KEGS_SORT_CATEGORY_ITEM_ACK) => u.send(EV.EGS_SORT_CATEGORY_ITEM_ACK, a);
+    if (!unit) return ack({ m_iCategoryType: req.m_iCategoryType, m_vecUpdatedInventorySlot: [], m_iOK: ERR.ERR_UNKNOWN });
+    if (now - u.lastSort < 3000) return ack({ m_iCategoryType: 0, m_vecUpdatedInventorySlot: [], m_iOK: ERR.ERR_SORT_CATEGORY_01 });
+    u.lastSort = now;
+    const r = unit.inventory.sortCategory(req.m_iCategoryType, this.unitCtx(unit), this.templ);
+    if (r.slots.length > 0) this.persistItems(u, r.slots.filter(x => x !== 0n).map(x => unit.inventory.items.get(x)!));
+    ack({ m_iCategoryType: req.m_iCategoryType, m_vecUpdatedInventorySlot: r.slots, m_iOK: r.iOK });
+  }
+
+  /** GetNextUpgradeInventoryED: the ED of expansion step n (EDInventoryExpand.lua), −1 = none */
+  private inventoryExpandCost(unit: SelectedUnit): { iOK: number; ed: number } {
+    if (!unit.inventory.isAbleToExpandSlot(SLOT_COUNT_ONE_LINE)) return { iOK: ERR.ERR_EXPAND_INVENTORY_ED_02, ed: 0 };
+    const times = Math.trunc(unit.inventory.expandedSlotSize(ST.EQUIP) / SLOT_COUNT_ONE_LINE);
+    const ed = this.gd.inventoryGradeED.get(times + 1) ?? -1;
+    if (ed <= 0) return { iOK: ERR.ERR_EXPAND_INVENTORY_ED_03, ed: 0 };
+    return { iOK: ERR.NET_OK, ed };
+  }
+
+  /** GSUserInventory.cpp L6128 EGS_GET_NEXT_INVENTORY_ED_REQ */
+  private onGetNextInventoryED(u: GSUser) {
+    if (!this.verifyAck(u, EV.EGS_GET_NEXT_INVENTORY_ED_ACK, GS.FIELD_MAP, GS.ROOM)) return;
+    if (!u.unit) return u.sendAckOK(EV.EGS_GET_NEXT_INVENTORY_ED_ACK, ERR.ERR_UNKNOWN);
+    const c = this.inventoryExpandCost(u.unit);
+    u.send(EV.EGS_GET_NEXT_INVENTORY_ED_ACK, { m_iOK: c.iOK, m_iED: c.ed } satisfies KEGS_GET_NEXT_BANK_ED_ACK);
+  }
+
+  /** GSUserInventory.cpp L6162 EGS_EXPAND_INVENTORY_ED_REQ + DBE_EXPAND_BANK_INVENTORY_ACK (L6023) */
+  private onExpandInventoryED(u: GSUser) {
+    if (!this.verifyAck(u, EV.EGS_EXPAND_INVENTORY_ED_ACK, GS.FIELD_MAP, GS.ROOM)) return;
+    const unit = u.unit;
+    if (!unit) return u.sendAckOK(EV.EGS_EXPAND_INVENTORY_ED_ACK, ERR.ERR_UNKNOWN);
+    const c = this.inventoryExpandCost(unit);
+    if (c.iOK !== ERR.NET_OK) return u.sendAckOK(EV.EGS_EXPAND_INVENTORY_ED_ACK, c.iOK);
+    if (unit.ed < c.ed) return u.sendAckOK(EV.EGS_EXPAND_INVENTORY_ED_ACK, ERR.ERR_EXPAND_INVENTORY_ED_01);
+    const inv = unit.inventory;
+    const total = new Map<number, number>(EXPAND_CATEGORIES.map(cat => [cat, SLOT_COUNT_ONE_LINE + inv.expandedSlotSize(cat)]));
+    try { this.game.setInventorySize(Number(unit.uid), total); } catch (e) {
+      u.s.log.error('DBE_EXPAND_BANK_INVENTORY_REQ:', e);
+      return u.sendAckOK(EV.EGS_EXPAND_INVENTORY_ED_ACK, ERR.ERR_ODBC_01);
+    }
+    unit.ed -= c.ed;
+    const expanded = new Map<number, number>();
+    for (const [cat, n] of total) expanded.set(cat, inv.expandSlot(cat, n - inv.expandedSlotSize(cat)));
+    this.writeUnitInfoToDB(u);
+    u.send(EV.EGS_EXPAND_INVENTORY_ED_ACK, { m_iOK: ERR.NET_OK, m_iED: unit.ed, m_mapExpandedCategorySlot: expanded } satisfies KEGS_EXPAND_BANK_SLOT_ED_ACK);
+  }
+
+  /** GSUserInventory.cpp L1183 EGS_REPAIR_ITEM_REQ + KInventory::RepairItem (L6539) */
+  private onRepairItem(u: GSUser, req: KEGS_REPAIR_ITEM_REQ) {
+    if (!u.verify(GS.ROOM, GS.FIELD_MAP)) return;
+    const unit = u.unit;
+    const fail = () => u.sendAckOK(EV.EGS_REPAIR_ITEM_ACK, ERR.ERR_ITEM_07);
+    if (!unit) return fail();
+    const inv = unit.inventory;
+    const zero = inv.zeroEnduranceEquipped(req.m_vecItemUID);
+    const cost = inv.repairCost(req.m_vecItemUID, this.templ);
+    if (cost === undefined || unit.ed < cost) return fail();
+    unit.ed -= cost;
+    const slots = inv.repair(req.m_vecItemUID, this.templ);
+    this.persistItems(u, slots);
+    u.send(EV.EGS_REPAIR_ITEM_ACK, { m_iOK: ERR.NET_OK, m_iED: unit.ed, m_iAPoint: unit.apoint, m_vecInventorySlotInfo: slots } satisfies KEGS_REPAIR_ITEM_ACK);
+    // L1262: in a dungeon room the room user info is refreshed and repaired zero-endurance equipment is announced
+    if (u.state !== GS.ROOM || roomTypeOfUid(u.roomUid) !== RT.DUNGEON) return;
+    const room = this.myRoom(u);
+    if (!room) return;
+    const info = this.roomUserInfo(u, unit);
+    room.setUnitInfo(info);
+    const fixed = slots.filter(x => zero.includes(x.m_iItemUID));
+    if (fixed.length > 0) room.repairItemNot(unit.uid, fixed, info.m_kGameStat); // M5-8: the real game stat
   }
 }

@@ -301,6 +301,11 @@ export class GameDB {
   gup_get_inventory_size(unitUid: number) { return this.db.query<{ category: number; slots: number }, [number]>('SELECT category, slots FROM GInventorySize WHERE unit_uid = ? ORDER BY category').all(unitUid); }
   /** P_GItem_ItemList_SEL + attribute / seal / random socket / pet projections of GItem (13 §8.2) */
   P_GItem_ItemList_SEL(unitUid: number) { return this.db.query<ItemRow, [number]>('SELECT * FROM GItem WHERE unit_uid = ? AND deleted = 0 ORDER BY item_uid').all(unitUid); }
+  /** gup_insert_inventory_size (DBE_EXPAND_BANK_INVENTORY_REQ): category → total expanded slots */
+  setInventorySize(unitUid: number, sizes: ReadonlyMap<number, number>) {
+    const q = this.db.query('INSERT INTO GInventorySize (unit_uid, category, slots) VALUES (?, ?, ?) ON CONFLICT(unit_uid, category) DO UPDATE SET slots = excluded.slots');
+    this.db.transaction(() => { for (const [c, n] of sizes) q.run(unitUid, c, n); })();
+  }
   /** DBE_UPDATE_INVENTORY_ITEM_POS_NOT */
   updateItemPositions(unitUid: number, pos: Map<bigint, { category: number; slotId: number }>) {
     const q = this.db.query('UPDATE GItem SET slot_category = ?, slot_id = ? WHERE item_uid = ? AND unit_uid = ?');
