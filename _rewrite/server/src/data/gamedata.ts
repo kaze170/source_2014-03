@@ -118,6 +118,8 @@ export class GameData {
   readonly battleFields = new Map<number, BattleFieldInfo>();
   readonly bossFieldIDs = new Set<number>();
   readonly pvpNpcNames = new Set<string>();
+  /** KPvpMatchResultTable AddPvpExpRewardInfo: level → base EXP (doc 18 §4.6; the first entry of a level wins) */
+  readonly pvpExp = new Map<number, number>();
   readonly sysVal = { limitsLevel: 0, guestUserLimitLevel: 0, newUnitTradeBlock: false, newUnitTradeBlockDay: 0, newUnitTradeBlockUnitClass: 0 };
   /** CXSLStringFilter lists (upper-cased like MakeUpperCase) */
   readonly filter = { nick: [] as string[], nickWord: [] as string[], word: [] as string[], post: [] as string[] };
@@ -158,6 +160,12 @@ export class GameData {
     g.loadFieldData(calls('FieldData'));
     g.loadBattleField(calls('BattleFieldData'));
     for (const [m, n] of calls('PvpNpcData')) if (m === 'AddPvpNpcName') g.pvpNpcNames.add(String(n));
+    for (const [m, lv, exp] of calls('PvpMatchResultTable')) {
+      if (m !== 'AddPvpExpRewardInfo') continue;
+      const l = Number(lv), e = Number(exp);
+      if (!(l >= 0) || !(e >= 0) || g.pvpExp.has(l)) continue;
+      g.pvpExp.set(l, e);
+    }
     g.loadSysVal(calls('GameSysValTable'));
     g.loadStringFilter(calls('StringFilter'));
     g.dungeon = DungeonManager.load(dir, idx as Parameters<typeof DungeonManager.load>[1]);

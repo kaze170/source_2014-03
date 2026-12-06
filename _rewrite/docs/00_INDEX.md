@@ -42,6 +42,7 @@
 | [15_quest_skill.md](15_quest_skill.md) | **任務與技能（milestone 3，U15–U17）**：任務樣板、接受／放棄／進度（對話、狩獵、收集、地城通關、造訪、技能）、EPIC 自動接受、完成與獎勵、轉職、任務道具掉落；技能學習、技能欄、重設、技能頁；決策 M3-1–M3-11 | ✅ 已實作（hksrc 行號；未實機驗證） |
 | [16_party.md](16_party.md) | **隊伍與多人地城（milestone 4，U18）**：Center 隊伍 FSM 與計時器、邀請／回覆／離開／關閉／踢人、隊長設定、準備、開始地城（檢查 → 同意 → 開房倒數）、field 的 SetParty、EXP／ED 隊伍加成、MVP、多人結算；決策 M4-1–M4-13 | ✅ 已實作（hksrc 行號；未實機驗證） |
 | [17_item_shop.md](17_item_shop.md) | **道具與商店（milestone 5，U19）**：item templet 新欄位、換裝（MoveItem、IsSuitableSlot、IsAbleToEquip）與 field／room 的換裝 NOT、NPC 商店買賣、丟棄、快捷欄消耗品與冷卻、整理、背包擴充、修理、裝備能力值（GetEquippedStat、通用道具公式、強化倍率）；決策 M5-1–M5-14 | ✅ 已實作（hksrc 行號；未實機驗證） |
+| [18_pvp.md](18_pvp.md) | **PvP 對戰（milestone 6，U20）**：PvP 大廳（頻道、房間清單分頁、快速加入）、PvP 房（開房、加入、slot 與隊伍、房主設定、slot 開關的隊伍平衡、踢人）、開始條件、載入與亂入、擊殺／死亡／復活時間、3 秒結束、勝隊判定與排名（Result_TEAM／TEAM_DEATH／SURVIVAL）、PvpMatchResultTable 公式（rating、RP、AP、EXP、懲罰）、UpdatePvpResult 與 GUnitPVP；決策 M6-1–M6-14 | ✅ 已實作（hksrc 行號；未實機驗證） |
 | [99_open_items.md](99_open_items.md) | **重建步驟**；協定／資產／Lua／DB 的待辦、待驗證項目，以及需要使用者決定的行為選項（❓） | 🟡 追蹤中 |
 | [ref_events.md](ref_events.md) | **自動產生**：全部 3386 個 Event ID + payload + 處理元件 | 產生檔 |
 | [ref_packets.md](ref_packets.md) | **自動產生**：1950 個封包/資料結構的欄位與 wire 型別（HK，附 TW 差異） | 產生檔 |

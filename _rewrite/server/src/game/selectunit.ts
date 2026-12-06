@@ -90,7 +90,11 @@ export interface SelectedUnit {
   /** KUnitInfo.m_UnitSkillData as sent in SELECT_UNIT_1_NOT (GetUnitInfo and GetRoomUserInfo fill it the same way) */
   skillData: KUnitSkillData;
   /** KUserPvpManager values (GetRoomUserInfo) */
-  pvp: { officialMatch: number; rating: number; maxRating: number; winBeforeMatch: boolean; rankForServer: number; kFactor: number; redistribution: boolean };
+  pvp: {
+    officialMatch: number; rating: number; maxRating: number; winBeforeMatch: boolean; rankForServer: number; kFactor: number; redistribution: boolean;
+    /** milestone 6 (doc 18 §5.4): KUserPvpManager m_iRPoint / m_iWin / m_iLose */
+    rpoint: number; win: number; lose: number;
+  };
   /** m_iNumResurrectionStone */
   resStone: number;
   /** GetSpirit() (EGS_STATE_CHANGE_GAME_START_NOT.m_iSpirit) */
@@ -371,7 +375,7 @@ export function selectUnit(ctx: SelectUnitContext, unitUid: bigint): SelectUnitR
     stat, skillData: kUnitInfo.m_UnitSkillData,
     pvp: {
       officialMatch: pvp.official_match, rating: pvp.rating, maxRating: pvp.max_rating, winBeforeMatch: !!pvp.win_before,
-      rankForServer: pvp.rank, kFactor: pvp.kfactor, redistribution: !!pvp.redistribution,
+      rankForServer: pvp.rank, kFactor: pvp.kfactor, redistribution: !!pvp.redistribution, rpoint: pvp.rpoint, win: pvp.win, lose: pvp.lose,
     },
     resStone: ex.res_stone, spirit: info.spirit, henirNormal: henir.normal,
     info: kUnitInfo, spiritUpdated: !!info.spirit_updated, dungeonPlay: mapDungeonPlay, dungeonClearInfo: mapDungeonClear,

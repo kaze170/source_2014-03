@@ -374,6 +374,11 @@ export class GameDB {
     const ins = this.db.query('INSERT INTO GSkill (unit_uid, page, skill_id, level, cs_point) VALUES (?, ?, ?, 1, 0) ON CONFLICT(unit_uid, page, skill_id) DO NOTHING');
     for (const id of [ds1, ds2]) if (id > 0) ins.run(unitUid, page, id);
   }
+  /** KUserPvpManager::GetDBUpdateInfo → the GUnitPVP row after a PvP result (doc 18 §5.4; absolute values) */
+  updatePvp(unitUid: number, v: { officialMatch: number; rating: number; maxRating: number; rpoint: number; apoint: number; winBefore: boolean; rank: number; win: number; lose: number; kfactor: number }) {
+    this.db.query(`UPDATE GUnitPVP SET official_match = ?, rating = ?, max_rating = ?, rpoint = ?, apoint = ?, win_before = ?, rank = ?, win = ?, lose = ?, kfactor = ?
+      WHERE unit_uid = ?`).run(v.officialMatch, v.rating, v.maxRating, v.rpoint, v.apoint, v.winBefore ? 1 : 0, v.rank, v.win, v.lose, v.kfactor, unitUid);
+  }
   /** AddAPoint (quest reward m_iSP) */
   addAPoint(unitUid: number, n: number) { this.db.query('UPDATE GUnitPVP SET apoint = apoint + ? WHERE unit_uid = ?').run(n, unitUid); }
   /** P_GSkill_New_UPD: skill level / CSP of one page (level 0 = removed, P_GSkill_New_DEL) */

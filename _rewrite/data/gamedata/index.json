@@ -128,5 +128,10 @@
   "source": "tw/EDInventoryExpand.lua",
   "calls": 1,
   "sha256": "224cc5deb18c72270a9aef7eef1160a78b1cab0b65c724148a1e338536c8e2fe"
+ },
+ "PvpMatchResultTable": {
+  "source": "tw/PvpMatchResultTable.lua",
+  "calls": 80,
+  "sha256": "484d00f56022579a10401a63dcc3e7a2065fd5006efb9b30680b0feec63eda91"
  }
 }

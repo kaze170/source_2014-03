@@ -68,6 +68,7 @@ python3 _rewrite/tools/exe_crosscheck.py                        # PDB 型別／e
 | U17 | 任務進度存檔時機 | **每次變動立刻寫 DB**（`gup_update_quest`） | 15 §4 M3-1 |
 | U18 | Milestone 4 範圍 | **隊伍 + 多人地城（完整）**：建立／邀請／回覆／離開／關閉隊伍、隊長設定（地城、人數、道具分配、等級限制、換隊長、踢人）、準備、隊長開始地城（檢查 → 同意 → 開房倒數）、多人同房、EXP／ED 隊伍加成、MVP、多人結算 | 16 |
 | U19 | Milestone 5 範圍 | **道具與商店（完整）**：換裝／脫裝（裝備能力值套用）、使用消耗品、NPC 商店買賣、丟棄、背包整理／擴充、修理耐久度 | 17 |
+| U20 | Milestone 6 範圍 | **PvP 對戰（完整）**：PvP 大廳與房間（建立／加入／離開／隊伍與準備／房主設定）、對戰開始與載入、擊殺與死亡、勝負判定、結算（rating／rank、VP、EXP） | 18 |
 
 ## Milestone 1b 實作決策（2026-12-05，依 U1／U2／U8 與原版行為推定，需要時可以再調整）
 
@@ -77,7 +78,7 @@ python3 _rewrite/tools/exe_crosscheck.py                        # PDB 型別／e
 |---|---|---|---|
 | M1 | 任務 templet（server 端 `QuestTemplet` 不在第一版） | 2_NOT／3_NOT 的任務、完成任務、隨機任務、任務／稱號一律送空的 | 09 §13.9 |
 | M2 | `ERR_SELECT_UNIT_07`（選別人的角色）、ED < 0 的 abuser 記錄 | 只記 log（沒有 abuser 系統）；`_07` 照常回 ACK | 09 §13.1 |
-| M3 | 第一版沒有的系統的副作用 | 略過：`STATE_CHANGE_FIELD` 的 buff NOT／離開 PvP 大廳／交易／個人商店／房間／epic quest；`ERM_JOIN_FIELD_ACK` 的「造訪村莊」任務與 `BTI_BUFF_WARM_ENERGE_OF_EL`；PC 房稱號與 buff；field boss 傳送門（永遠關閉） | 09 §13.9 |
+| M3 | 第一版沒有的系統的副作用 | 略過：`STATE_CHANGE_FIELD` 的 buff NOT／離開 PvP 大廳／交易／個人商店／房間／epic quest；`ERM_JOIN_FIELD_ACK` 的「造訪村莊」任務與 `BTI_BUFF_WARM_ENERGE_OF_EL`；PC 房稱號與 buff；field boss 傳送門（永遠關閉）。M6 起離開 PvP 大廳（`SendLeavePVPLobby`）與離開房間已實作 | 09 §13.9、18 §2 |
 | M4 | 新角色的 A 組技能欄（原版在 MSSQL 端，原始碼不在 repo） | `[AddDefaultSkill 第 1 個（type 7 特殊主動）, 第 2 個（type 6 主動）, 0, 0]`；愛德（9）在 HK 沒有預設技能 → 不插入 | 13 §8.3、09 §12.2 |
 | M5 | `m_vecPassiveSkill` | 目前技能頁的全部已學技能，依 ID 排序 | 09 §13.9 |
 | M6 | 4_NOT `m_kGamePlayStatus` | MaxHP = 能力值 BaseHP（沒有裝備／被動加成，裝備系統之後再算），MP 300 | 09 §13.9 |
@@ -170,6 +171,20 @@ python3 _rewrite/tools/exe_crosscheck.py                        # PDB 型別／e
 | S7 | 消耗品 | 只有快捷欄（ROOM）；付費旗標 false；`SQT_ITEM_USE` 進度只送有變化的任務 | 17 §2.6、§4 M5-11／M5-12 |
 | S8 | 不做的功能 | 背包內直接使用、henir／battle field 限制、防禦快捷欄、強化／分解／插槽／封印操作、現金商店 | 17 §4 M5-13 |
 | S9 | ITEM_GRADE | 修正 M2 起的錯位（NONE 0 … LOW 5） | 17 §1.3、§4 M5-14 |
+
+## Milestone 6 實作決策（2026-12-05，依 U1／U20）
+
+細節見 18 §7。
+
+| # | 項目 | 決定 | 文件 |
+|---|---|---|---|
+| P1 | 資料來源 | 房間清單、PvpMatchResultTable 公式、復活時間、RP／AP 上限用 TW lua；等級 → PvP EXP 抽成 JSON | 18 §1、§7 M6-1 |
+| P2 | 配對／公式戰 | 不在 v1（MatchType 一律 MT_NONE、沒有 PvP NPC）。client 能進的 FREE／PLAY 頻道原版就沒有獎勵；有獎勵的路徑已實作，但只能直接設定 RoomListID 測試 | 18 §2、§7 M6-2 |
+| P3 | GS ↔ Center | 同一個行程內的 `PvpRoomManager`，ERM 往返同步呼叫 | 18 §7 M6-3 |
+| P4 | DB | 結算同步寫 GUnitPVP 與 WriteUnitInfoToDB | 18 §5.4、§7 M6-4 |
+| P5 | 照原版保留的行為 | 一般房間的隊伍 rating 是 0（期望值 0.5）、`END_GAME_NOT.m_iWinTeam` 一律 −1、房內 KRoomInfo 不填 channel class、結算後回 S_WAIT、離房不清 RoomListID | 18 §2、§7 M6-6／M6-7／M6-9／M6-10 |
+| P6 | 修正的原版錯誤 | PUBLIC／NAME 的房主檢查用各自的 ACK id | 18 §7 M6-8 |
+| P7 | 不做的功能 | 觀戰、重賽、道具模式掉落、復仇 buff、加成、耐久度、任務／稱號／公會／寵物／社群掛勾、統計、tournament 活動 | 18 §7 M6-11–M6-13 |
 
 ---
 

@@ -59,6 +59,8 @@ const SPECS: Spec[] = [
   { file: 'MapData.lua', side: 'tw', roots: ['MapData'], keep: { AddMapData: null } },
   { file: 'FieldData.lua', side: 'tw', roots: ['FieldManager'], keep: { AddFieldInfo: null } },
   { file: 'PvpNpcData.lua', side: 'tw', roots: ['PvpMatchManager'], keep: { AddPvpNpcName: null } },
+  // milestone 6 (doc 18 §5): KPvpMatchResultTable::AddPvpExpRewardInfo(level, exp) — the PvP EXP by level
+  { file: 'PvpMatchResultTable.lua', side: 'tw', roots: ['KPvpMatchResultTable'], keep: { AddPvpExpRewardInfo: null } },
   {
     file: 'GameSysValTable.lua', side: 'tw', roots: ['GameSysVal'],
     keep: { AddLimitsMaxLevel: null, SetGuestUserLimitLevel: null, SetIsNewUnitTradeBlock: null, SetNewUnitTradeBlockDay: null, SetNewUnitTradeBlockUnitClass: null },

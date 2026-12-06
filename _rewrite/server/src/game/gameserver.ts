@@ -33,7 +33,12 @@ import type {
   KEGS_CHANGE_INVENTORY_SLOT_ITEM_REQ, KEGS_BUY_ED_ITEM_REQ, KEGS_BUY_ED_ITEM_ACK, KEGS_SELL_ED_ITEM_REQ, KEGS_SELL_ED_ITEM_ACK,
   KEGS_DELETE_ITEM_REQ, KEGS_DELETE_ITEM_ACK, KEGS_USE_QUICK_SLOT_REQ, KEGS_USE_QUICK_SLOT_ACK, KEGS_SORT_CATEGORY_ITEM_REQ,
   KEGS_SORT_CATEGORY_ITEM_ACK, KEGS_REPAIR_ITEM_REQ, KEGS_REPAIR_ITEM_ACK, KEGS_EXPAND_BANK_SLOT_ED_ACK, KEGS_GET_NEXT_BANK_ED_ACK,
+  KEGS_ROOM_LIST_REQ, KEGS_ROOM_LIST_ACK, KEGS_CREATE_ROOM_REQ, KEGS_CREATE_ROOM_ACK, KEGS_JOIN_ROOM_REQ, KEGS_JOIN_ROOM_ACK, KEGS_QUICK_JOIN_REQ,
+  KEGS_BAN_USER_REQ, KEGS_CHANGE_TEAM_REQ, KEGS_CHANGE_READY_REQ, KEGS_CHANGE_PITIN_REQ, KEGS_CHANGE_MAP_REQ, KEGS_CHANGE_SLOT_OPEN_REQ,
+  KEGS_CHANGE_PLAY_TIME_LIMIT_REQ, KEGS_CHANGE_WINNING_NUM_KILL_REQ, KEGS_CHANGE_PVP_ROOM_PUBLIC_REQ, KEGS_CHANGE_PVP_ROOM_NAME_REQ,
+  KEGS_INTRUDE_START_REQ, KEGS_USER_UNIT_RE_BIRTH_POS_REQ, KEGS_OPEN_PVP_ROOM_LIST_ACK,
 } from '../proto/gen/types';
+import type { KEvent } from '../proto/kevent';
 import { PartyManager, PS, PT as PARTY_TYPE, RR, PARTY_MAX, type Party, type PartyGS, type PartyDungeonInfo } from './party';
 import type { QuestHost, CompletePlan } from './quest';
 import {
@@ -49,7 +54,11 @@ import { RoomManager, RT, RS, roomTypeOfUid, emptyRoomUserInfo, defaultRoomInfo,
 import { isSinglePlayDungeon, isTutorialDungeon, defaultRng, DT, type DungeonRng } from '../data/dungeon';
 import { isEventDungeon } from '../data/drop';
 import { IT, PT, IG, ST, SPT, SLOT_COUNT_ONE_LINE, EXPAND_CATEGORIES, suitableCategory, newItemInfo, emptySlotInfo, type UnitCtx } from './inventory';
-import { computeNewPvpRank, pvpRankForClient, PVPRANK } from './pvp';
+import { computeNewPvpRank, pvpRankForClient, PVPRANK, updatePvpResult, type PvpState } from './pvp';
+import {
+  PvpRoomManager, PCC, PVP_OFFICIAL_LIST_ID, roomListTemplet, openPvpRoomList, changePvpRoomList, roomInfoPage, waitingRoom,
+  isValidWinKillNum, isValidPvpPlayTime, type PvpRoom, type PvpLink, type UpdatePvpUnitInfo,
+} from './pvproom';
 import { itemInfoFromRow } from './inventory';
 import { TRServer } from '../net/tr';
 import { acpByteLength } from '../util/cp950';
@@ -149,6 +158,9 @@ export class GSUser {
   // ---- milestone 5 (doc 17) ----
   /** m_kTimer[TM_SORT_INVENTORY]: Date.now() of the last sort (KTimer starts at construction) */
   lastSort = Date.now() - 3000;
+  // ---- milestone 6 (doc 18) ----
+  /** m_uiRoomListID: the PvP channel of the lobby (0 = not in the PvP lobby) */
+  roomListId = 0;
   /** KRepeatEventFilter: REQ ids waiting for their ACK */
   private pending = new Map<number, number>(); // ackId -> reqId
   constructor(readonly s: Session, readonly gs: GameServer) {}
@@ -204,6 +216,8 @@ export class GameServer {
   rng: DungeonRng = defaultRng;
   /** in-process Center parties (doc 16) */
   readonly parties: PartyManager;
+  /** in-process Center PvP rooms (doc 18) */
+  readonly pvp: PvpRoomManager;
 
   constructor(readonly cfg: Config, readonly gcfg: GameServerCfg, readonly accounts: AccountDB, readonly game: GameDB, readonly login: LoginUserList) {
     this.gd = loadGameData(cfg.server.gameDataDir || defaultGameDataDir());
@@ -221,6 +235,10 @@ export class GameServer {
       relayIP: cfg.server.publicIP, relayPort: gcfg.udpPort, cnIP: cfg.server.publicIP,
       rng: { rand: () => this.rng.rand(), roulette: () => this.rng.roulette() },
       drops: this.gd.drops, itemTemplet: id => this.gd.items.get(id), quests: this.gd.quests,
+    }, gcfg.serverUID);
+    this.pvp = new PvpRoomManager({
+      relayIP: cfg.server.publicIP, relayPort: gcfg.udpPort, cnIP: cfg.server.publicIP, limitsLevel: this.gd.sysVal.limitsLevel,
+      pvpExpByLevel: lv => this.gd.pvpExp.get(lv) ?? 0, rand: () => this.rng.rand(),
     }, gcfg.serverUID);
     this.parties = new PartyManager(this.partyGS(), gcfg.serverUID);
     this.parties.relay = { ip: cfg.server.publicIP, port: gcfg.udpPort };
@@ -243,24 +261,30 @@ export class GameServer {
       // forwarding only between members of the same room
       this.udp = await startNCUDP(cfg.server.bindIP, gcfg.udpPort, i => this.onPortCheck(i), {
         canBind: (unitUid, ip) => {
-          for (const u of this.users) if (u.unit && u.charUid === unitUid && u.roomUid !== 0n && u.s.remoteIP === ip) return !!this.rooms.get(u.roomUid)?.user(unitUid);
+          for (const u of this.users) {
+            if (!(u.unit && u.charUid === unitUid && u.roomUid !== 0n && u.s.remoteIP === ip)) continue;
+            return !!(roomTypeOfUid(u.roomUid) === RT.PVP ? this.pvp.get(u.roomUid) : this.rooms.get(u.roomUid))?.user(unitUid);
+          }
           return false;
         },
-        sameRoom: (a, b) => { const r = this.rooms.roomOfUnit(a); return !!r && !!r.user(b); },
+        sameRoom: (a, b) => { const r = this.rooms.roomOfUnit(a) ?? this.pvp.roomOfUnit(a); return !!r && !!r.user(b); },
       });
     }
     await this.tr.start(cfg.server.bindIP, cfg.tr.port);
     this.rooms.start();
+    this.pvp.start();
     this.parties.start();
   }
 
-  stop() { this.srv?.close(); this.udp?.sock.close(); this.tr.stop(); this.rooms.stop(); this.parties.stop(); for (const u of this.users) u.s.destroy('server stop'); }
+  stop() { this.srv?.close(); this.udp?.sock.close(); this.tr.stop(); this.rooms.stop(); this.pvp.stop(); this.parties.stop(); for (const u of this.users) u.s.destroy('server stop'); }
 
   private accept(s: Session) {
     const u = new GSUser(s, this);
     this.users.add(u);
     s.onClose = reason => this.onDestroy(u, reason);
     s.onEvent = ev => {
+      // milestone 6: the room REQs PvP rooms share with dungeon rooms (doc 18 §3)
+      if (this.isPvp(u) && this.onPvpRoomEvent(u, ev)) return;
       switch (ev.id) {
         case EV.EGS_CONNECT_REQ: return this.onConnect(u, decodeEvent<KEGS_CONNECT_REQ>(ev));
         case EV.EGS_VERIFY_ACCOUNT_REQ: return this.onVerifyAccount(u, decodeEvent<KUserAuthenticateReq>(ev));
@@ -377,6 +401,63 @@ export class GameServer {
         case EV.EGS_GET_NEXT_INVENTORY_ED_REQ: return this.onGetNextInventoryED(u);
         case EV.EGS_EXPAND_INVENTORY_ED_REQ: return this.onExpandInventoryED(u);
         case EV.EGS_REPAIR_ITEM_REQ: return this.onRepairItem(u, decodeEvent<KEGS_REPAIR_ITEM_REQ>(ev));
+        // ---- milestone 6: PvP (doc 18) ----
+        case EV.EGS_OPEN_PVP_ROOM_LIST_REQ: return this.onOpenPvpRoomList(u);
+        case EV.EGS_CHANGE_PVP_ROOM_LIST_REQ: return this.onChangePvpRoomList(u, decodeEvent<number>(ev));
+        case EV.EGS_ROOM_LIST_REQ: return this.onRoomList(u, decodeEvent<KEGS_ROOM_LIST_REQ>(ev));
+        case EV.EGS_CREATE_ROOM_REQ: return this.onCreateRoom(u, decodeEvent<KEGS_CREATE_ROOM_REQ>(ev));
+        case EV.EGS_JOIN_ROOM_REQ: return this.onJoinRoom(u, decodeEvent<KEGS_JOIN_ROOM_REQ>(ev));
+        case EV.EGS_QUICK_JOIN_REQ: return this.onQuickJoin(u, decodeEvent<KEGS_QUICK_JOIN_REQ>(ev));
+        case EV.EGS_LEAVE_GAME_REQ: return this.pvpForward(u, ev.id, EV.EGS_LEAVE_GAME_ACK, true, r => r.leaveGame(u.charUid));
+        case EV.EGS_BAN_USER_REQ: {
+          const req = decodeEvent<KEGS_BAN_USER_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_BAN_USER_ACK, true, r => r.ban(u.charUid, req.m_iUnitUID));
+        }
+        case EV.EGS_CHANGE_TEAM_REQ: {
+          const req = decodeEvent<KEGS_CHANGE_TEAM_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_CHANGE_TEAM_ACK, false, r => r.changeTeamReq(u.charUid, req.m_TeamNum));
+        }
+        case EV.EGS_CHANGE_READY_REQ: {
+          const req = decodeEvent<KEGS_CHANGE_READY_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_CHANGE_READY_ACK, true, r => r.changeReady(u.charUid, req.m_bReady));
+        }
+        case EV.EGS_CHANGE_PITIN_REQ: {
+          const req = decodeEvent<KEGS_CHANGE_PITIN_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_CHANGE_PITIN_ACK, false, r => r.changePitIn(u.charUid, req.m_bPitIn));
+        }
+        case EV.EGS_CHANGE_MAP_REQ: {
+          const req = decodeEvent<KEGS_CHANGE_MAP_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_CHANGE_MAP_ACK, true, r => r.changeMap(u.charUid, req.m_WorldID));
+        }
+        case EV.EGS_CHANGE_SLOT_OPEN_REQ: {
+          const req = decodeEvent<KEGS_CHANGE_SLOT_OPEN_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_CHANGE_SLOT_OPEN_ACK, true, r => r.changeSlotOpen(u.charUid, req.m_SlotIndex, req.m_SlotState));
+        }
+        case EV.EGS_CHANGE_PLAY_TIME_LIMIT_REQ: {
+          const req = decodeEvent<KEGS_CHANGE_PLAY_TIME_LIMIT_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_CHANGE_PLAY_TIME_LIMIT_ACK, true, r => r.changePlayTime(u.charUid, req.m_fPlayTime));
+        }
+        case EV.EGS_CHANGE_WINNING_NUM_KILL_REQ: {
+          const req = decodeEvent<KEGS_CHANGE_WINNING_NUM_KILL_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_CHANGE_WINNING_NUM_KILL_ACK, true, r => r.changeWinKill(u.charUid, req.m_iWinKillNum));
+        }
+        case EV.EGS_CHANGE_PVP_ROOM_PUBLIC_REQ: {
+          const req = decodeEvent<KEGS_CHANGE_PVP_ROOM_PUBLIC_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_CHANGE_PVP_ROOM_PUBLIC_ACK, false, r => r.changePublic(u.charUid, req.m_bPublic, req.m_wstrPassword));
+        }
+        case EV.EGS_CHANGE_PVP_ROOM_NAME_REQ: {
+          const req = decodeEvent<KEGS_CHANGE_PVP_ROOM_NAME_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_CHANGE_PVP_ROOM_NAME_ACK, false, r => r.changeName(u.charUid, req.m_wstrRoomName));
+        }
+        case EV.EGS_STATE_CHANGE_GAME_INTRUDE_REQ: return this.pvpForward(u, ev.id, EV.EGS_STATE_CHANGE_GAME_INTRUDE_ACK, true, r => r.stateChangeGameIntrude(u.charUid));
+        case EV.EGS_INTRUDE_START_REQ: {
+          const req = decodeEvent<KEGS_INTRUDE_START_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_INTRUDE_START_ACK, true, r => r.intrudeStart(u.charUid, req.m_StartPosIndex));
+        }
+        case EV.EGS_USER_UNIT_RE_BIRTH_POS_REQ: {
+          const req = decodeEvent<KEGS_USER_UNIT_RE_BIRTH_POS_REQ>(ev);
+          return this.pvpForward(u, ev.id, EV.EGS_USER_UNIT_RE_BIRTH_POS_ACK, true, r => r.rebirthPos(u.charUid, req.m_StartPosIndex));
+        }
         default: s.log.warn(`unhandled event ${ev.id}`);
       }
     };
@@ -897,6 +978,7 @@ export class GameServer {
     if (!unit || u.charUid === 0n) return;
     this.sendLeaveParty(u, ERR.NOT_LEAVE_PARTY_REASON_01); // SendLeaveParty (doc 16 §2.9)
     this.leaveRoomSilently(u, roomReason); // SendLeaveRoom (doc 11 §5)
+    u.roomListId = 0; // SendLeavePVPLobby (GSUserFunction L3829)
     this.leaveField(u, reason);
     this.writeUnitInfoToDB(u); // WriteUnitInfoToDB( bFinal = true )
     try {
@@ -955,6 +1037,7 @@ export class GameServer {
     ack(ERR.NET_OK);
     // S_ROOM: the room is left without EGS_LEAVE_ROOM_ACK (doc 11 §3.8; the tutorial leaves the room before this)
     this.leaveRoomSilently(u, ERR.NOT_LEAVE_ROOM_REASON_01);
+    u.roomListId = 0; // SendLeavePVPLobby (GSUserField L112)
     // EGS_UPDATE_BUFF_INFO_NOT (no buffs), PvP lobby / trade / personal shop: not in v1
     // CheckEpicQuest_SuccessStateChange (GSUserField L204; doc 15 §2.3)
     u.unit?.quests.epicStateChange(this.questHost(u), req.m_iMapID);
@@ -1274,8 +1357,242 @@ export class GameServer {
       u.dungeonGame = { id: 0, difficulty: 0, mode: 0 };
     }
     if (u.roomUid === 0n) return;
-    this.myRoom(u)?.leave(u.charUid, reason);
+    if (this.isPvp(u)) this.myPvpRoom(u)?.leave(u.charUid, reason);
+    else this.myRoom(u)?.leave(u.charUid, reason);
     this.afterRoomLeft(u);
+  }
+
+  // ---- milestone 6: PvP (doc 18; the Center room is pvproom.ts) --------------------------------------
+
+  private isPvp(u: GSUser) { return u.roomUid !== 0n && roomTypeOfUid(u.roomUid) === RT.PVP; }
+
+  /** the PvP room of a user (undefined if the Center room no longer has the unit) */
+  private myPvpRoom(u: GSUser): PvpRoom | undefined {
+    const r = this.isPvp(u) ? this.pvp.get(u.roomUid) : undefined;
+    return r?.user(u.charUid) ? r : undefined;
+  }
+
+  /** VERIFY_STATE(S_ROOM) or VERIFY_STATE_REPEAT_FILTER(S_ROOM) + SendToCnRoom; a vanished room → ERR_ROOM_09 (U1) */
+  private pvpForward(u: GSUser, reqId: number, ackId: number, repeat: boolean, fn: (r: PvpRoom) => void) {
+    if (repeat ? !u.verifyRepeat(reqId, ackId, GS.ROOM) : !u.verify(GS.ROOM)) return;
+    if (u.roomUid === 0n) { u.s.log.warn(`event ${reqId} without a room`); return; }
+    const room = this.myPvpRoom(u);
+    if (!room) return u.sendAckOK(ackId, ERR.ERR_ROOM_09);
+    fn(room);
+  }
+
+  /** the room REQs PvP and dungeon rooms share: the PvP version for a user in a PvP room (true = handled) */
+  private onPvpRoomEvent(u: GSUser, ev: KEvent): boolean {
+    switch (ev.id) {
+      case EV.EGS_STATE_CHANGE_GAME_START_REQ: {
+        const req = decodeEvent<KEGS_STATE_CHANGE_GAME_START_REQ>(ev);
+        this.pvpForward(u, ev.id, EV.EGS_STATE_CHANGE_GAME_START_ACK, true, r => r.gameStart(u.charUid, req.m_sWorldID));
+        return true;
+      }
+      case EV.EGS_GAME_LOADING_REQ: {
+        const req = decodeEvent<KEGS_GAME_LOADING_REQ>(ev);
+        this.pvpForward(u, ev.id, EV.EGS_GAME_LOADING_ACK, false, r => r.gameLoading(u.charUid, req.m_iLoadingProgress));
+        return true;
+      }
+      case EV.EGS_LEAVE_ROOM_REQ: this.onLeavePvpRoom(u, decodeEvent<KEGS_LEAVE_ROOM_REQ>(ev)); return true;
+      case EV.EGS_USER_UNIT_DIE_REQ: {
+        const req = decodeEvent<KEGS_USER_UNIT_DIE_REQ>(ev);
+        this.pvpForward(u, ev.id, EV.EGS_USER_UNIT_DIE_ACK, false, r => r.userUnitDie(u.charUid, req));
+        return true;
+      }
+      case EV.EGS_USER_UNIT_DIE_COMPLETE_REQ: this.pvpForward(u, ev.id, EV.EGS_USER_UNIT_DIE_COMPLETE_ACK, false, r => r.userUnitDieComplete(u.charUid)); return true;
+      case EV.EGS_MY_USER_UNIT_INFO_TO_SERVER_REQ: {
+        const req = decodeEvent<KEGS_MY_USER_UNIT_INFO_TO_SERVER_REQ>(ev);
+        this.pvpForward(u, ev.id, EV.EGS_MY_USER_UNIT_INFO_TO_SERVER_ACK, true, r => r.myUserUnitInfo(u.charUid, this.roomUserInfo(u, u.unit!), req.m_kMyPlayResult.m_fHP));
+        return true;
+      }
+      case EV.EGS_STATE_CHANGE_RESULT_REQ: this.pvpForward(u, ev.id, EV.EGS_STATE_CHANGE_RESULT_ACK, true, r => r.stateChangeResult(u.charUid)); return true;
+      case EV.EGS_RESULT_SUCCESS_REQ: this.pvpForward(u, ev.id, EV.EGS_RESULT_SUCCESS_ACK, false, r => r.resultSuccess(u.charUid)); return true;
+    }
+    return false;
+  }
+
+  /** the KGSUser handlers of the ERM_* ACK/NOTs a PvP room sends to this user */
+  private pvpLink(u: GSUser): PvpLink {
+    return {
+      send: (id, body) => u.send(id, body),
+      gameStartNot: not => u.send(EV.EGS_STATE_CHANGE_GAME_START_NOT, { ...not, m_iSpirit: u.unit?.spirit ?? 0 }),
+      // ERM_PLAY_START_NOT: RT_PVP → EGS_PLAY_START_NOT only (quest hooks: M6-12)
+      playStartNot: not => { u.playStartAt = Date.now(); u.send(EV.EGS_PLAY_START_NOT, not); },
+      loadingTimeOut: () => {
+        this.relay?.unbind(u.charUid);
+        u.roomUid = 0n;
+        if (u.state === GS.ROOM) u.state = GS.FIELD_MAP;
+        u.send(EV.EGS_GAME_LOADING_TIME_OUT_NOT);
+      },
+      // ERM_BAN_USER_NOT (GSUserRoomCommon L912): SetRoomUID(0), I_TO_FIELD_MAP, EGS_BAN_USER_NOT
+      banned: () => {
+        this.relay?.unbind(u.charUid);
+        this.writeUnitInfoToDB(u);
+        u.roomUid = 0n;
+        if (u.state === GS.ROOM) u.state = GS.FIELD_MAP;
+        u.send(EV.EGS_BAN_USER_NOT);
+      },
+      updatePvpUnitInfo: info => this.onUpdatePvpUnitInfo(u, info),
+    };
+  }
+
+  /** GSUserPvp L31 EGS_OPEN_PVP_ROOM_LIST_REQ (S_FIELD_MAP): the lobby; success → leave the field and the party */
+  private onOpenPvpRoomList(u: GSUser) {
+    if (!u.verify(GS.FIELD_MAP) || !u.unit) return;
+    const r = openPvpRoomList(u.unit.level, u.authLevel);
+    if (r.iOK === ERR.NET_OK) u.roomListId = r.connectChannelId;
+    u.send(EV.EGS_OPEN_PVP_ROOM_LIST_ACK, { m_iOK: r.iOK, m_iConnectChannelID: r.connectChannelId, m_vecChannel: r.channels } satisfies KEGS_OPEN_PVP_ROOM_LIST_ACK);
+    if (r.iOK !== ERR.NET_OK) return;
+    this.leaveField(u, LEAVE_FIELD_REASON.LEAVE_NOT); // the user stays in S_FIELD_MAP
+    this.sendLeaveParty(u, ERR.NOT_LEAVE_PARTY_REASON_01);
+  }
+
+  /** GSUserPvp L71 EGS_CHANGE_PVP_ROOM_LIST_REQ (S_FIELD_MAP) */
+  private onChangePvpRoomList(u: GSUser, target: number) {
+    if (!u.verify(GS.FIELD_MAP)) return;
+    const iOK = changePvpRoomList(u.roomListId, target);
+    if (iOK === ERR.NET_OK) u.roomListId = target;
+    u.send(EV.EGS_CHANGE_PVP_ROOM_LIST_ACK, { m_iOK: iOK });
+  }
+
+  /** GSUserRoomCommon L1320 EGS_ROOM_LIST_REQ (VERIFY_STATE_ACK S_FIELD_MAP) */
+  private onRoomList(u: GSUser, req: KEGS_ROOM_LIST_REQ) {
+    const ack = (a: Partial<KEGS_ROOM_LIST_ACK>) => u.send(EV.EGS_ROOM_LIST_ACK, make<KEGS_ROOM_LIST_ACK>('KEGS_ROOM_LIST_ACK', a));
+    if (u.state !== GS.FIELD_MAP) { u.s.log.warn(`wrong state ${u.state} for EGS_ROOM_LIST_REQ`); return ack({ m_iOK: ERR.ERR_WRONG_STATE_00 }); }
+    if (u.roomListId === PVP_OFFICIAL_LIST_ID) return ack({ m_iOK: ERR.ERR_UNKNOWN });
+    if (u.roomListId > 0) {
+      if (!roomListTemplet(u.roomListId)) return ack({ m_iOK: ERR.ERR_UNKNOWN });
+      return u.send(EV.EGS_ROOM_LIST_ACK, roomInfoPage(this.pvp.listed(u.roomListId, req.m_cPVPGameType), req));
+    }
+    ack({ m_iOK: ERR.NET_OK });
+  }
+
+  /** GSUserRoomCommon L37 EGS_CREATE_ROOM_REQ → Center ERM_OPEN_PVP_ROOM_REQ → GS ERM_OPEN_ROOM_ACK */
+  private onCreateRoom(u: GSUser, req: KEGS_CREATE_ROOM_REQ) {
+    if (!u.verifyRepeat(EV.EGS_CREATE_ROOM_REQ, EV.EGS_CREATE_ROOM_ACK, GS.FIELD_MAP)) return;
+    const ack = (a: Partial<KEGS_CREATE_ROOM_ACK>) => u.send(EV.EGS_CREATE_ROOM_ACK, make<KEGS_CREATE_ROOM_ACK>('KEGS_CREATE_ROOM_ACK', { m_RoomInfo: defaultRoomInfo(), ...a }));
+    const ri = req.m_RoomInfo;
+    ri.m_uiRoomListID = u.roomListId;
+    if (isSinglePlayDungeon(ri.m_iDungeonID)) return ack({ m_iOK: ERR.ERR_ROOM_30 });
+    if (ri.m_RoomType === RT.DUNGEON) return ack({ m_iOK: ERR.ERR_ROOM_46 });
+    if (ri.m_RoomType !== RT.PVP) return ack({ m_iOK: ERR.ERR_ROOM_00 });
+    ri.m_iPVPChannelClass = roomListTemplet(u.roomListId)?.cls ?? PCC.NONE; // GetPVPChannelClass
+    if (ri.m_iPVPChannelClass === PCC.NONE) return ack({ m_iOK: ERR.ERR_ROOM_30 });
+    if (ri.m_iPVPChannelClass !== PCC.PLAY) {
+      if (!isValidWinKillNum(ri.m_PVPGameType, ri.m_WinKillNum)) return ack({ m_iOK: ERR.ERR_ROOM_47 });
+      if (!isValidPvpPlayTime(ri.m_PVPGameType, Math.trunc(ri.m_fPlayTime))) return ack({ m_iOK: ERR.ERR_ROOM_30 });
+    }
+    const unit = u.unit;
+    if (!unit) return ack({ m_iOK: ERR.ERR_ROOM_30 });
+    // observers (UAL_SUPERIOR and up) are not in v1 (M6-11): every observer request gets ERR_ROOM_35
+    if (req.m_bObserver) return ack({ m_iOK: ERR.ERR_ROOM_35 });
+    const room = this.pvp.create();
+    const r = room.open(ri, this.roomUserInfo(u, unit), this.pvpLink(u));
+    if (r.iOK !== ERR.NET_OK) {
+      this.pvp.rooms.delete(room.uid);
+      return ack({ m_iOK: r.iOK });
+    }
+    // ERM_OPEN_ROOM_ACK (S_FIELD_MAP): SetRoomUID, I_TO_ROOM, SendLeaveField(01)
+    u.roomUid = room.uid;
+    u.state = GS.ROOM;
+    this.leaveField(u, LEAVE_FIELD_REASON.LEAVE_NOT);
+    ack({ m_iOK: ERR.NET_OK, m_RoomInfo: room.roomInfo(), m_vecSlot: room.slotInfo(), m_vecObserverSlot: room.observerSlotInfo(), m_wstrCNIP: r.cnIP });
+    u.s.log.info(`pvp room ${room.uid} opened: list ${ri.m_uiRoomListID} type ${ri.m_PVPGameType} unit ${unit.uid}`);
+  }
+
+  /** GSUserRoomCommon L387 EGS_JOIN_ROOM_REQ: the room must be in the user's room list */
+  private onJoinRoom(u: GSUser, req: KEGS_JOIN_ROOM_REQ) {
+    if (!u.verifyRepeat(EV.EGS_JOIN_ROOM_REQ, EV.EGS_JOIN_ROOM_ACK, GS.FIELD_MAP)) return;
+    const room = this.pvp.get(req.m_iRoomUID);
+    const listed = room && room.state !== RS.INIT && room.state !== RS.CLOSE ? room : undefined;
+    if (!listed || listed.roomListId !== u.roomListId) return this.sendJoinAck(u, EV.EGS_JOIN_ROOM_ACK, ERR.ERR_ROOM_16);
+    if (u.roomListId === PVP_OFFICIAL_LIST_ID) return this.sendJoinAck(u, EV.EGS_JOIN_ROOM_ACK, ERR.ERR_ROOM_53);
+    // M6-11: observer joins (GM observer mode) are not in v1; m_bIsObserver is ignored
+    this.joinPvpRoom(u, listed, req.m_wstrPassword, req.m_bInvitation, EV.EGS_JOIN_ROOM_ACK);
+  }
+
+  /** GSUserRoomCommon L562 EGS_QUICK_JOIN_REQ: KPVPList::GetWaitingRoomUID; ACK = KEGS_JOIN_ROOM_ACK */
+  private onQuickJoin(u: GSUser, req: KEGS_QUICK_JOIN_REQ) {
+    if (!u.verifyRepeat(EV.EGS_QUICK_JOIN_REQ, EV.EGS_QUICK_JOIN_ACK, GS.FIELD_MAP)) return;
+    const room = roomListTemplet(u.roomListId)
+      ? waitingRoom(this.pvp.listed(u.roomListId, req.m_iOption), req.m_iOption, req.m_bIsItemMode, () => this.rng.rand())
+      : undefined;
+    if (!room) return this.sendJoinAck(u, EV.EGS_QUICK_JOIN_ACK, ERR.ERR_ROOM_07);
+    if (u.roomListId === PVP_OFFICIAL_LIST_ID) return this.sendJoinAck(u, EV.EGS_QUICK_JOIN_ACK, ERR.ERR_ROOM_53);
+    this.joinPvpRoom(u, room, '', false, EV.EGS_QUICK_JOIN_ACK);
+  }
+
+  private sendJoinAck(u: GSUser, ackId: number, iOK: number) {
+    u.send(ackId, make<KEGS_JOIN_ROOM_ACK>('KEGS_JOIN_ROOM_ACK', { m_iOK: iOK, m_RoomInfo: defaultRoomInfo() }));
+  }
+
+  /** ERM_JOIN_ROOM_REQ (Room.cpp L899) → GS ERM_JOIN_ROOM_ACK / ERM_QUICK_JOIN_ACK (L495) → ERM_JOIN_ROOM_NOT */
+  private joinPvpRoom(u: GSUser, room: PvpRoom, password: string, invitation: boolean, ackId: number) {
+    const unit = u.unit;
+    if (!unit) return this.sendJoinAck(u, ackId, ERR.ERR_ROOM_30);
+    const iOK = room.join(this.roomUserInfo(u, unit), this.pvpLink(u), password, invitation);
+    if (iOK !== ERR.NET_OK) return this.sendJoinAck(u, ackId, iOK);
+    u.roomUid = room.uid;
+    u.state = GS.ROOM;
+    this.leaveField(u, LEAVE_FIELD_REASON.LEAVE_NOT);
+    u.send(ackId, make<KEGS_JOIN_ROOM_ACK>('KEGS_JOIN_ROOM_ACK', {
+      m_iOK: ERR.NET_OK, m_RoomInfo: room.roomInfo(), m_vecSlot: room.slotInfo(), m_vecObserverSlot: room.observerSlotInfo(),
+      m_wstrCNIP: u.authLevel >= UAL.GM ? this.cfg.server.publicIP : '', // m_cAuthLevel ≥ UAL_GM → the Center IP
+    }));
+    room.joinNot(u.charUid);
+    u.s.log.info(`joined pvp room ${room.uid}`);
+  }
+
+  /** EGS_LEAVE_ROOM_REQ in a PvP room → ERM_LEAVE_ROOM_ACK (no party in the PvP lobby; the user returns to the lobby) */
+  private onLeavePvpRoom(u: GSUser, req: KEGS_LEAVE_ROOM_REQ) {
+    if (!u.verifyRepeat(EV.EGS_LEAVE_ROOM_REQ, EV.EGS_LEAVE_ROOM_ACK, GS.ROOM)) return;
+    const room = this.myPvpRoom(u);
+    const ack: KEGS_LEAVE_ROOM_ACK = room ? room.leave(u.charUid, req.m_iReason) : make<KEGS_LEAVE_ROOM_ACK>('KEGS_LEAVE_ROOM_ACK', { m_iOK: ERR.ERR_ROOM_09 });
+    if (ack.m_iOK === ERR.NET_OK) this.afterRoomLeft(u);
+    u.send(EV.EGS_LEAVE_ROOM_ACK, ack);
+    if (ack.m_iOK === ERR.NET_OK) u.s.log.info(`left pvp room (reason ${req.m_iReason})`);
+  }
+
+  /** the KUserPvpManager values of a unit */
+  private pvpState(unit: SelectedUnit): PvpState {
+    const p = unit.pvp;
+    return {
+      officialMatch: p.officialMatch, rating: p.rating, maxRating: p.maxRating, rpoint: p.rpoint, apoint: unit.apoint, winBeforeMatch: p.winBeforeMatch,
+      rankForServer: p.rankForServer, kFactor: p.kFactor, win: p.win, lose: p.lose,
+    };
+  }
+
+  /**
+   * ERM_UPDATE_PVP_UNIT_INFO_NOT (GSUserPvp.cpp L676): AddExp → UpdatePvpResult → CheckCharLevelUp → (not out of the
+   * room) ERM_SET_UNIT_INFO_NOT → EGS_UPDATE_UNIT_INFO_NOT. The GUnitPVP row is written at once (doc 18 §5.4).
+   */
+  private onUpdatePvpUnitInfo(u: GSUser, info: UpdatePvpUnitInfo) {
+    const unit = u.unit;
+    if (!unit || !u.verify(GS.ROOM)) return;
+    this.addExp(u, info.exp);
+    const st = this.pvpState(unit);
+    updatePvpResult(st, info);
+    const p = unit.pvp;
+    Object.assign(p, {
+      officialMatch: st.officialMatch, rating: st.rating, maxRating: st.maxRating, rpoint: st.rpoint, winBeforeMatch: st.winBeforeMatch,
+      rankForServer: st.rankForServer, kFactor: st.kFactor, win: st.win, lose: st.lose,
+    });
+    unit.apoint = st.apoint;
+    unit.rank = pvpRankForClient(st.officialMatch, st.rankForServer);
+    const i = unit.info;
+    i.m_iOfficialMatchCnt = st.officialMatch; i.m_iRating = st.rating; i.m_iMaxRating = st.maxRating; i.m_iRPoint = st.rpoint; i.m_iAPoint = st.apoint;
+    i.m_bIsWinBeforeMatch = st.winBeforeMatch; i.m_cRank = unit.rank; i.m_fKFactor = st.kFactor; i.m_iWin = st.win; i.m_iLose = st.lose;
+    try {
+      this.game.updatePvp(Number(unit.uid), {
+        officialMatch: st.officialMatch, rating: st.rating, maxRating: st.maxRating, rpoint: st.rpoint, apoint: st.apoint, winBefore: st.winBeforeMatch,
+        rank: st.rankForServer, win: st.win, lose: st.lose, kfactor: st.kFactor,
+      });
+    } catch (e) { u.s.log.error('updatePvp:', e); }
+    this.checkCharLevelUp(u);
+    if (!info.outRoom) this.myPvpRoom(u)?.setUnitInfo(u.charUid, this.roomUserInfo(u, unit)); // ERM_SET_UNIT_INFO_NOT
+    this.sendUpdateUnitInfo(u);
+    this.writeUnitInfoToDB(u);
   }
 
   // ---- milestone 2: normal dungeon solo play (doc 14) -------------------------------------------
