@@ -1182,6 +1182,6 @@ export class RoomManager {
       try { if (r.tick()) this.rooms.delete(uid); } catch (e) { log.error(`room ${uid} tick:`, e); }
     }
   }
-  start(intervalMs = 1000) { this.timer ??= setInterval(() => this.tick(), intervalMs); this.timer.unref?.(); }
+  start(intervalMs = 200) { this.timer ??= setInterval(() => this.tick(), intervalMs); this.timer.unref?.(); }
   stop() { if (this.timer) clearInterval(this.timer); this.timer = undefined; this.rooms.clear(); }
 }

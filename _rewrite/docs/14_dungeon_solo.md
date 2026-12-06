@@ -314,3 +314,5 @@ GS 收到 `ERM_END_GAME_DUNGEON_RESULT_DATA_NOT`：輸了 → crystal 0；已通
 | M2-9 | `fContribution` 的 NaN（`m_iNpcMaxHP` = 0 且沒有傷害：0/0） | 原版 clamp 的比較對 NaN 都不成立，NaN 會一路傳到 EXP（`(int)NaN` 未定義）；重寫版把 NaN 當成 1 |
 | M2-10 | `m_bSpecChar1`／`m_bSpecChar2`（結果 NOT） | SpecChar1 = true；SpecChar2 = 有成員的 unitClass == 31（照原版） |
 | M2-11 | 中途離開的 UPDATE NOT 一律 `EXP 0` | 照原版：中途離開不給結算加成，已即時加過的 NPC EXP 保留 |
+| M2-12 | 快速開始的所在位置 | v1 沒有 battle field，只能從村莊（RoomUID 0）快速開始；在房間內或倒數中 → `ERR_BATTLEFIELD_08` |
+| M2-13 | 斷線／取消選角時的存檔 | `DeselectUnit` 先離開房間（含倒數中的房間，U14）再呼叫 `WriteUnitInfoToDB`，只寫有變動的值（EXP／ED／等級／氣力與 dirty 道具） |

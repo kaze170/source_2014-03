@@ -821,6 +821,7 @@ export class GameServer {
     if (!unit || u.charUid === 0n) return;
     this.leaveRoomSilently(u, roomReason); // SendLeaveRoom (doc 11 §5)
     this.leaveField(u, reason);
+    this.writeUnitInfoToDB(u); // WriteUnitInfoToDB( bFinal = true )
     try {
       this.game.updateLastPosition(Number(unit.uid), u.mapId, unit.lastPos.m_ucLastTouchLineIndex, unit.lastPos.m_usLastPosValue);
     } catch (e) { u.s.log.error('WriteUnitInfoToDB (last position):', e); }

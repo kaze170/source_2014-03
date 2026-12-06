@@ -118,6 +118,8 @@ python3 _rewrite/tools/exe_crosscheck.py                        # PDB 型別／e
 | M3 | `MY_USER_UNIT_INFO` 失敗 | 只回一次錯誤 ACK（原版 2 次） | 14 §9 M2-3 |
 | M4 | 快速開始的倒數時間窗 | 開房成功就記住 RoomUID（U14）；client 封包不變 | 14 §1.6 |
 | M5 | NPC 樣板檢查 | 有 `NPCTemplet.lua`（client）後實作：找不到 → 只回 ACK、不送 NOT（取代 T5） | 14 §5.2 |
+| M6 | 快速開始的位置 | 只能從村莊開始；在房間內或倒數中 → `ERR_BATTLEFIELD_08` | 14 §9 M2-12 |
+| M7 | 斷線時存檔 | 先離開房間再 `WriteUnitInfoToDB`（只寫變動） | 14 §9 M2-13 |
 
 ---
 
