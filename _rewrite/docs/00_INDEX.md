@@ -50,7 +50,7 @@
 
 ## TS server（Phase 3，`_rewrite/server/`）
 
-Bun 單一 process（U3）。結構、執行方式、進度見 [../server/README.md](../server/README.md)。目前完成：milestone 1a（client 啟動 → 角色列表，09 §2–§6）、milestone 1b（建角／刪角／暱稱、選角、背包、進入村莊、field 同步、TCP relay，09 §7、§12、§13；實作差異見 09 §12.9、§13.9 與 99「Milestone 1b 實作決策」），、1 人教學地城（U8：開房、開始、載入、stage／sub stage、NPC、離房、UDP relay，11 §7、10 §7；決策見 99「U8 教學地城實作決策」），都有端對端測試；下一步：一般地城的結算（END_GAME、EXP、掉落）。
+Bun 單一 process（U3）。結構、執行方式、進度見 [../server/README.md](../server/README.md)。目前完成：milestone 1a（client 啟動 → 角色列表，09 §2–§6）、milestone 1b（建角／刪角／暱稱、選角、背包、進入村莊、field 同步、TCP relay，09 §7、§12、§13；實作差異見 09 §12.9、§13.9 與 99「Milestone 1b 實作決策」）、1 人教學地城（U8：開房、開始、載入、stage／sub stage、NPC、離房、UDP relay，11 §7、10 §7；決策見 99「U8 教學地城實作決策」），都有端對端測試；milestone 2（U12，一般地城單人：快速開始、NPC 的 EXP／ED／道具掉落、拾取與背包、精力、耐久度、死亡、END_GAME → 結算 → 回村、中途離開懲罰，14）已實作，有單元與端對端測試。
 
 ## 機器可讀資料（`_rewrite/data/`）— 給 TS codegen 用
 

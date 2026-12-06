@@ -37,7 +37,7 @@ export const DT = { NORMAL: 1, HENIR: 2, SECRET: 3, DEFENCE: 4 } as const;
 /** CXSLDungeonSubStage::CLEAR_TYPE */
 export const CT = { SUB_STAGE: 0, STAGE: 1, STAGE_FORCE: 2, STAGE_SECRET: 3, GAME: 4, FAILURE: 5 } as const;
 /** CXSLUnitManager::MONSTER_GRADE */
-export const MG = { NORMAL_NPC: 0, BOSS_NPC: 1, MIDDLE_BOSS_NPC: 2 } as const;
+export const MG = { NORMAL_NPC: 0, BOSS_NPC: 1, MIDDLE_BOSS_NPC: 2, DEFINITELY_DROP_HP_BALL: 3, EVENT_BOSS_NPC: 4 } as const;
 /** CXSLUnitManager::NUI_DUNGEON_CHECKER1..5 (Enum.lua L2351): invisible anti-hack NPCs added to every sub stage */
 export const NUI_DUNGEON_CHECKER1 = 638;
 export const isDungeonChecker = (npcId: number) => npcId >= NUI_DUNGEON_CHECKER1 && npcId < NUI_DUNGEON_CHECKER1 + 5;
@@ -83,6 +83,10 @@ export interface DungeonInfo {
   id: number; dataFileName: string; minLevel: number; maxLevel: number; npcLevel: number; requireDungeonID: number;
   requireSpirit: number; difficulty: number; normalOnly: boolean; timeLimit: number; dungeonType: number;
   relativeMonsterLevel: boolean; eventDungeon: boolean;
+  /** entry ticket (CheckRequiredItemToEnterDungeonRoom, doc 14 §7.5) */
+  requireItemID: number; requireItemCount: number;
+  /** m_bSwitchingWithEventInfo (KGameEventManager::IsEnableDungeon) */
+  switchingWithEventInfo: boolean;
 }
 export interface Dungeon { info: DungeonInfo; stages: Stage[] }
 
@@ -263,6 +267,8 @@ export class DungeonManager {
       requireDungeonID: luaInt(t, 'requireDungeonID', 0), requireSpirit: luaInt(t, 'requireSpirit', 0), difficulty: luaInt(t, 'difficulty', 0),
       normalOnly: luaBool(t, 'normalOnly', false), timeLimit: f('m_fTimeLimit', -1), dungeonType: luaInt(t, 'm_eDungeonType', DT.NORMAL),
       relativeMonsterLevel: luaBool(t, 'm_bRelativeMonsterLevel', false), eventDungeon: luaBool(t, 'm_bEventDungeon', false),
+      requireItemID: luaInt(t, 'requireItemID', 0), requireItemCount: luaInt(t, 'requireItemCount', 0),
+      switchingWithEventInfo: luaBool(t, 'm_bSwitchingWithEventInfo', false),
     });
   }
 
@@ -386,6 +392,33 @@ export class DungeonManager {
   /** CXSLDungeon::GetStageType (ST_NONE 0 when out of range) */
   stageType(id: number, stage: number): number {
     return this.dungeons.get(id)?.stages[stage]?.stageType ?? 0;
+  }
+
+  /** CXSLDungeonManager::GetNPCExpRate → SubStageData::GetNpcExpRate: first NPC_EXP_RATE match, else 1 */
+  npcExpRate(id: number, stage: number, sub: number, npcId: number): number {
+    return this.subStage(id, stage, sub)?.expRate.get(npcId) ?? 1;
+  }
+
+  /** CXSLDungeonManager::IsEventDungeon (m_bEventDungeon of DungeonData) */
+  isEventFlagged(id: number): boolean { return this.data.get(id)?.eventDungeon ?? false; }
+
+  /** CXSLDungeonManager::GetDungeonType (DT_NORMAL when unknown) */
+  dungeonType(id: number): number { return this.data.get(id)?.dungeonType ?? DT.NORMAL; }
+
+  /** CXSLDungeonManager::GetPlayTimeLimit (−1 when unknown) */
+  playTimeLimit(id: number): number { return this.data.get(id)?.timeLimit ?? -1; }
+
+  /** CXSLDungeonManager::GetRequireDungeonID */
+  requireDungeonID(id: number): number { return this.data.get(id)?.requireDungeonID ?? 0; }
+
+  /**
+   * KDungeonRoom::GetSubStageExpNpcNum input (DungeonRoom.cpp L3120–3146): per sub stage of the loaded NPC lists, the
+   * number of NPCs (NO_DROP included, the checker excluded) for which `isExpNpc(npcId)` holds.
+   */
+  static countExpNpcs(npcData: Map<number, KNPCUnitReq[]>, isExpNpc: (npcId: number) => boolean): Map<number, number> {
+    const m = new Map<number, number>();
+    for (const [sub, list] of npcData) m.set(sub, list.filter(n => !isDungeonChecker(n.m_NPCID) && isExpNpc(n.m_NPCID)).length);
+    return m;
   }
 
   /** CXSLDungeonManager::GetDungeonNpcLevel (m_mapDungeonData) */

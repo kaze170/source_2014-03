@@ -106,6 +106,19 @@ python3 _rewrite/tools/exe_crosscheck.py                        # PDB 型別／e
 | T7 | Relay 綁定與轉送 | U2／U10 規則實作在 `server/src/net/relay.ts`；離房時解除綁定 | 10 §7 |
 | T8 | ✅ 教學後仍是 Lv1／EXP 0 | **已查證與原版相同**：教學 NPC 全是 NO_DROP，原版 Center 對 NO_DROP 的 NPC 只廣播空 EXP 清單（DungeonRoom.cpp L4768）；client 的 X2State.cpp L6678 有處理「離開教學且 EXP ≤ 0」的情況。重寫版不需要修改 | 09 §13.7 |
 
+
+## Milestone 2 實作決策（2026-12-05，依 U1／U12–U14）
+
+細節見 14 §9。
+
+| # | 項目 | 決定 | 文件 |
+|---|---|---|---|
+| M1 | `fContribution` = NaN（NPC MaxHP 0 且沒有傷害） | 當成 1（原版 NaN 會傳到 `(int)` 轉換，結果未定義） | 14 §9 M2-9 |
+| M2 | 中途離開的 ED 懲罰 | 扣到 0 為止（原版可以變負數） | 14 §9 M2-7 |
+| M3 | `MY_USER_UNIT_INFO` 失敗 | 只回一次錯誤 ACK（原版 2 次） | 14 §9 M2-3 |
+| M4 | 快速開始的倒數時間窗 | 開房成功就記住 RoomUID（U14）；client 封包不變 | 14 §1.6 |
+| M5 | NPC 樣板檢查 | 有 `NPCTemplet.lua`（client）後實作：找不到 → 只回 ACK、不送 NOT（取代 T5） | 14 §5.2 |
+
 ---
 
 ## A. 協定與網路

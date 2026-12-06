@@ -259,14 +259,14 @@ HK 版 server 的 `Item.lua` 不在 repo 中；client 的 `item.kim`（`data036.
 
 ### 7.1 `Result_DUNGEON` 的 Lua（`ResultData_new.lua`，TW）
 
-`W = N + 2·LE + 3·HE + 4·MB + 12·B`（各 MTF 的擊殺數 × 係數），fConst = 1。
+`W = N + 2·LE + 3·HE + 4·MB + 12·B`（各 MTF 的擊殺數 × 係數）；`fConst = WEIGHT_BY_DUNGEONID( ID+難度 )`：Henir 時空（DI_*_HENIR_SPACE；TW 資料只有 38100）→ 9.0；秘密地城一般 33030／33040／33050 → 1.5；秘密地城地獄 33031／33041／33051 → 3.0；其他 → 1.0。DAMAGE 不用 fConst。
 
 | 項目 | 指標 | SS／S／A／B／C 門檻 | 加成 SS／S／A |
 |---|---|---|---|
-| TIME | `t = 秒 / W` | ≤ 3.5／4.2／5／6／10，其他 F | .03／.02／.01 |
+| TIME | `t = 秒 / (fConst · W)` | ≤ 3.5／4.2／5／6／10，其他 F | .03／.02／.01 |
 | DAMAGE | `(被擊傷害 − 回復 × 0.5) / BaseHP × 100` | ≤ 20／50／90／150／900 | .03／.02／.01 |
-| COMBO | `combo / W × √n` | > 65／≥ 45／30／15／2 | .05／.03／.01 |
-| TECH | `tech × sb / W × √n`（sb 依技能種類：> 7 → 1.21、7 → 1.18、6 → 1.15、5 → 1.12、4 → 1.07、3 → 1.04、2 → 1.02、其他 1） | > 750／≥ 500／350／250／50 | .05／.03／.01 |
+| COMBO | `combo / (W · fConst) × √n` | > 65／≥ 45／30／15／2 | .05／.03／.01 |
+| TECH | `tech × sb / (W · fConst) × √n`（sb 依技能種類：> 7 → 1.21、7 → 1.18、6 → 1.15、5 → 1.12、4 → 1.07、3 → 1.04、2 → 1.02、其他 1） | > 750／≥ 500／350／250／50 | .05／.03／.01 |
 | TOTAL | 四項分數合計 | ≥ 29 SS、27 S、20 A、14 B、10 C、4 D，其他 F | — |
 
 W = 0 時 Lua 會除以 0（inf → F 或 SS、NaN → F），重寫版照 IEEE 754 的結果計算。
@@ -295,7 +295,7 @@ GS 收到 `ERM_END_GAME_DUNGEON_RESULT_DATA_NOT`：輸了 → crystal 0；已通
 
 ### 7.5 入場道具
 
-`CheckRequiredItemToEnterDungeonRoom`：DungeonData 的 `requireItemID > 0` 才檢查，數量 ≤ 0 視為 1。TW 有設定的地城：30230–30232（109991）、30290–30292（109992）、32900–32902（109994）、32800（130258）、32910–32940（130598）、39500–39550（131856）。開始時 `DeleteRequiredItemToEnterDungeonRoom` 扣除。
+`CheckRequiredItemToEnterDungeonRoom`：DungeonData 的 `requireItemID > 0` 才檢查，數量 ≤ 0 視為 1。TW 有設定的地城（共 28 筆，數量都是 1）：30230–30232（109991）、30290–30292（109992）、32900–32902（109994）、32800（130258）、32910–32940（130598）、39500–39550（131856），以及秘密地城 33030（109991）、33031（132048）、33040（109992）、33041（132049）、33050（109994）、33051（132050）、33190（78330）、33191（78331）。檢查時 `mode` 必須是 DM_INVALID／HENIR_PRACTICE／HENIR_CHALLENGE／SECRET_NORMAL／SECRET_HELL 之一，失敗 → `EGS_ERROR_POPUP_NOT{ ERR_DUNGEON_REQUIRE_ITEM_00, 道具 ID, 數量 }` + ACK 錯誤。開始時 `DeleteRequiredItemToEnterDungeonRoom` 扣除（數量 ≤ 0 只檢查是否持有）。`IsEnableDungeon`：`m_bSwitchingWithEventInfo` 的地城需要進行中的活動（v1 沒有 → `ERR_PARTY_22`），其他一律可進。
 
 ## 9. 決定與重寫版的做法
 
@@ -311,3 +311,6 @@ GS 收到 `ERM_END_GAME_DUNGEON_RESULT_DATA_NOT`：輸了 → crystal 0；已通
 | M2-6 | 先行地城（`GetRequireDungeonID`） | 用 DungeonData 的 `requireDungeonID`：有設定且未通關 → 不登錄通關 |
 | M2-7 | 中途離開的 ED 懲罰（等級 × 100）可以讓 ED 變成負數 | **修正**：扣到 0 為止（ED 是無號概念，負數會讓之後的交易／商店判斷出錯） |
 | M2-8 | 結算付費道具（`PaymentItemTable`） | TW 有效的項目都需要任務或防禦地城，v1 結果永遠為空 → 不實作 |
+| M2-9 | `fContribution` 的 NaN（`m_iNpcMaxHP` = 0 且沒有傷害：0/0） | 原版 clamp 的比較對 NaN 都不成立，NaN 會一路傳到 EXP（`(int)NaN` 未定義）；重寫版把 NaN 當成 1 |
+| M2-10 | `m_bSpecChar1`／`m_bSpecChar2`（結果 NOT） | SpecChar1 = true；SpecChar2 = 有成員的 unitClass == 31（照原版） |
+| M2-11 | 中途離開的 UPDATE NOT 一律 `EXP 0` | 照原版：中途離開不給結算加成，已即時加過的 NPC EXP 保留 |

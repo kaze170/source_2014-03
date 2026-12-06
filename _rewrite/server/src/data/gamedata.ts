@@ -11,6 +11,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ERR } from '../proto/gen/errors';
 import { DungeonManager } from './dungeon';
+import { DropTable } from './drop';
 
 type Call = [string, ...unknown[]];
 type Tbl = Record<string, unknown>;
@@ -63,6 +64,13 @@ export interface BattleFieldInfo { id: number; enterVillage: number; returnVilla
 /** CheckRequireData result: iOK = NetError (NET_OK / ERR_FIELD_00 / _05 / _06) */
 export interface FieldError { iOK: number; limitLevel: number; requireDungeon: number }
 
+/** CXSLItem::ItemTemplet fields the server reads (Items.json from item.kim, doc 14 §5.6) */
+export interface ItemTemplet {
+  id: number; type: number; grade: number; periodType: number; eqipPosition: number; fashion: boolean; isPcBang: boolean;
+  quantity: number; endurance: number; enduranceDamageMin: number; enduranceDamageMax: number; maxSealCount: number;
+  canEnchant: boolean; useLevel: number; unitType: number; unitClass: number; name: string;
+}
+
 export class GameData {
   /** level → { need, total } (ExpTable.cpp AddExpTable_LUA) */
   readonly exp = new Map<number, { need: number; total: number }>();
@@ -88,6 +96,10 @@ export class GameData {
   readonly filter = { nick: [] as string[], nickWord: [] as string[], word: [] as string[], post: [] as string[] };
   /** DungeonData.lua + the per-dungeon STAGE_LIST scripts (src/data/dungeon.ts, doc 11 §1) */
   dungeon!: DungeonManager;
+  /** item templets (Items.json) */
+  readonly items = new Map<number, ItemTemplet>();
+  /** Center drop tables + EnchantTable + NPCTemplet (src/data/drop.ts, doc 14 §2) */
+  readonly drops = new DropTable();
 
   static load(dir: string): GameData {
     const g = new GameData();
@@ -112,7 +124,40 @@ export class GameData {
     g.loadSysVal(calls('GameSysValTable'));
     g.loadStringFilter(calls('StringFilter'));
     g.dungeon = DungeonManager.load(dir, idx as Parameters<typeof DungeonManager.load>[1]);
+    g.loadItems(dir, idx.Items?.calls);
+    g.drops.loadDropTable(calls('DropTable'));
+    g.drops.loadNpcExp(calls('NpcExpTable'));
+    g.drops.loadStaticDrop(calls('StaticDropTable'));
+    g.drops.loadEnchant(calls('EnchantTable'));
+    g.drops.loadNpcTemplets(calls('NPCTemplet'));
+    // DropData.lua (notify items / ManyEDDropNpc event off in TW) has no effect in v1
     return g;
+  }
+
+  // ---- Items.json (item.kim, 14 §5.6) ------------------------------------------------------------
+
+  private loadItems(dir: string, expected: number | undefined) {
+    const p = join(dir, 'Items.json');
+    if (!existsSync(p)) throw new Error(`gamedata: missing ${p} (run tools/slim_items.py)`);
+    const { fields, rows } = JSON.parse(readFileSync(p, 'utf8')) as { fields: string[]; rows: unknown[][] };
+    if (expected !== undefined && expected !== rows.length) throw new Error(`gamedata: Items.json has ${rows.length} rows, index.json says ${expected}`);
+    const at = (name: string) => { const i = fields.indexOf(name); if (i < 0) throw new Error(`gamedata: Items.json has no field ${name}`); return i; };
+    const ix = {
+      id: at('ItemID'), type: at('ItemType'), grade: at('ItemGrade'), period: at('PeriodType'), pos: at('EqipPosition'), fashion: at('Fashion'),
+      pc: at('IsPcBang'), q: at('Quantity'), e: at('Endurance'), dmin: at('EnduranceDamageMin'), dmax: at('EnduranceDamageMax'),
+      seal: at('MaxSealCount'), ench: at('CanEnchant'), lv: at('UseLevel'), ut: at('UnitType'), uc: at('UnitClass'), name: at('Name'),
+    };
+    const n = (r: unknown[], i: number) => (typeof r[i] === 'number' ? r[i] as number : 0);
+    for (const r of rows) {
+      const id = n(r, ix.id);
+      if (this.items.has(id)) continue;
+      this.items.set(id, {
+        id, type: n(r, ix.type), grade: n(r, ix.grade), periodType: n(r, ix.period), eqipPosition: n(r, ix.pos), fashion: n(r, ix.fashion) !== 0,
+        isPcBang: n(r, ix.pc) !== 0, quantity: n(r, ix.q), endurance: n(r, ix.e), enduranceDamageMin: n(r, ix.dmin), enduranceDamageMax: n(r, ix.dmax),
+        maxSealCount: n(r, ix.seal), canEnchant: n(r, ix.ench) !== 0, useLevel: n(r, ix.lv), unitType: n(r, ix.ut), unitClass: n(r, ix.uc),
+        name: typeof r[ix.name] === 'string' ? r[ix.name] as string : '',
+      });
+    }
   }
 
   // ---- ExpTable (Common/ExpTable.cpp) ------------------------------------------------------------

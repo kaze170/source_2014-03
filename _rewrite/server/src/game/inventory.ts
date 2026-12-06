@@ -8,7 +8,8 @@
  * no milestone-1b path creates items, so such items are only reported (DBE_UPDATE_INVENTORY_ITEM_POS_NOT
  * is written back as (0,0) exactly like the original) and left out of the slots.
  */
-import type { KInventoryItemInfo, KInventoryItemSimpleInfo } from '../proto/gen/types';
+import type { KInventoryItemInfo, KInventoryItemSimpleInfo, KItemInfo, KDecreaseEnduranceInfo } from '../proto/gen/types';
+import type { ItemTemplet } from '../data/gamedata';
 import type { ItemRow } from '../db/game';
 import { fmtLocal } from '../util/time';
 
@@ -18,6 +19,53 @@ export const ST = {
   E_EQUIP: 9, E_SKILL: 10, E_QUICK_SLOT: 11, PC_BANG: 12, PET: 13, SHARE_BANK: 14, E_DEFENCE_QUICK_SLOT: 15, END: 16,
 } as const;
 const FIRST: number = ST.EQUIP, SENTINEL: number = ST.END;
+
+/** CXSLItem::ITEM_TYPE */
+export const IT = { NONE: 0, WEAPON: 1, DEFENCE: 2, ACCESSORY: 3, SKILL: 4, QICK_SLOT: 5, MATERIAL: 6, SPECIAL: 7, QUEST: 8, OUTLAY: 9, ETC: 10, SKILL_MEMO: 11, PET: 12, RIDING: 13 } as const;
+/** CXSLItem::PERIOD_TYPE */
+export const PT = { INFINITY: 0, ENDURANCE: 1, QUANTITY: 2 } as const;
+/** CXSLItem::ITEM_GRADE */
+export const IG = { UNIQUE: 0, ELITE: 1, RARE: 2, NORMAL: 3, LOW: 4 } as const;
+/** CXSLEnchantItemManager::MAX_ENCHANT_LEVEL */
+export const MAX_ENCHANT_LEVEL = 20;
+export type TempletOf = (itemId: number) => ItemTemplet | undefined;
+
+/** KInventory::GetSuitableCategory (Inventory.cpp L9057) */
+export function suitableCategory(t: ItemTemplet | undefined): number {
+  if (!t) return ST.NONE;
+  if (t.isPcBang) return ST.PC_BANG;
+  if (t.fashion) return ST.AVARTA;
+  switch (t.type) {
+    case IT.WEAPON: case IT.DEFENCE: return ST.EQUIP;
+    case IT.ACCESSORY: return ST.ACCESSORY;
+    case IT.MATERIAL: return ST.MATERIAL;
+    case IT.SPECIAL: return ST.SPECIAL;
+    case IT.QUEST: return ST.QUEST;
+    case IT.QICK_SLOT: return ST.QUICK_SLOT;
+    case IT.SKILL_MEMO: case IT.PET: case IT.RIDING: return ST.SPECIAL;
+    default: return ST.NONE;
+  }
+}
+
+/** KItemInfo() defaults */
+export function newItemInfo(a: Partial<KItemInfo> & { m_iItemID: number }): KItemInfo {
+  return {
+    m_cUsageType: 0, m_iQuantity: 1, m_sEndurance: 0, m_ucSealData: 0, m_cEnchantLevel: 0,
+    m_kAttribEnchantInfo: { m_cAttribEnchant0: 0, m_cAttribEnchant1: 0, m_cAttribEnchant2: 0 },
+    m_vecItemSocket: [], m_vecRandomSocket: [], m_cItemState: 0, m_sPeriod: 0, m_wstrExpirationDate: '', m_byteExpandedSocketNum: 0,
+    ...a,
+  };
+}
+
+/** result of KInventory::PrepareInsert */
+export interface PreparedInsert {
+  /** item id → quantity received (stacked + new) */
+  received: Map<number, number>;
+  /** slots whose quantity was increased (already applied to the inventory) */
+  updated: KInventoryItemInfo[];
+  /** new items to create in the DB, then InsertItem */
+  newItems: KItemInfo[];
+}
 
 /** CXSLUnit::NESI_END (XSLUnit.h L180–L204) and NSSI_END (L207–L213) */
 export const NESI_END = 21;
@@ -155,6 +203,155 @@ export class Inventory {
       m_iItemUID: it.m_iItemUID, m_iItemID: it.m_kItemInfo.m_iItemID, m_cSlotCategory: it.m_cSlotCategory, m_sSlotID: it.m_sSlotID,
       m_EnchantLevel: it.m_kItemInfo.m_cEnchantLevel, m_kAttribEnchantInfo: { ...it.m_kItemInfo.m_kAttribEnchantInfo },
     }));
+  }
+
+  slotsOf(cat: number): readonly bigint[] { return this.slots.get(cat) ?? []; }
+
+  /** KInventory::GetNumFreeSlot */
+  private freeSlots(): Map<number, number> {
+    const m = new Map<number, number>();
+    for (const [cat, row] of this.slots) m.set(cat, row.filter(u => u === 0n).length);
+    return m;
+  }
+
+  /**
+   * KInventory::PrepareInsert (Inventory.cpp L5280, bTransaction = false): items in ascending id order; quantity > 0
+   * and a category in EQUIP..AVARTA only. First stack onto existing slots of the same id (IncreaseQuantity: PT_QUANTITY
+   * up to the templet quantity, applied immediately), then plan new items per free slot of the category.
+   */
+  prepareInsert(reward: ReadonlyMap<number, KItemInfo>, templ: TempletOf): PreparedInsert {
+    const out: PreparedInsert = { received: new Map(), updated: [], newItems: [] };
+    const copy = new Map([...reward].sort((a, b) => a[0] - b[0]).map(([id, it]) => [id, { ...it }]));
+    const addRecv = (id: number, n: number) => out.received.set(id, (out.received.get(id) ?? 0) + n);
+    for (const [id, it] of copy) {
+      if (!(it.m_iQuantity > 0)) continue;
+      const cat = suitableCategory(templ(id));
+      if (cat < ST.EQUIP || cat > ST.AVARTA) continue;
+      const row = this.slots.get(cat) ?? [];
+      for (let slot = 0; slot < row.length; slot++) {
+        const uid = row[slot]!;
+        if (uid === 0n) continue;
+        const cur = this.items.get(uid)!;
+        if (cur.m_kItemInfo.m_iItemID !== id) continue;
+        const inc = this.increaseQuantity(uid, it.m_iQuantity, templ);
+        if (inc <= 0) continue;
+        it.m_iQuantity -= inc;
+        addRecv(id, inc);
+        out.updated.push(structuredClone(cur));
+        if (it.m_iQuantity <= 0) break;
+      }
+    }
+    const free = this.freeSlots();
+    for (const [id, it] of copy) {
+      const t = templ(id);
+      if (!t) continue;
+      let q = t.periodType === PT.QUANTITY ? t.quantity : 1;
+      if (q <= 0) continue;
+      const e = t.periodType === PT.ENDURANCE ? t.endurance : 0;
+      if (e < 0) continue;
+      const cat = suitableCategory(t);
+      while (it.m_iQuantity > 0) {
+        const n = free.get(cat);
+        if (n === undefined || n <= 0) break;
+        q = Math.min(it.m_iQuantity, q);
+        out.newItems.push(newItemInfo({
+          ...structuredClone(it), m_iItemID: id, m_cUsageType: t.periodType, m_iQuantity: q, m_sEndurance: Math.min(it.m_sEndurance, e),
+          m_cEnchantLevel: Math.min(it.m_cEnchantLevel, MAX_ENCHANT_LEVEL),
+        }));
+        it.m_iQuantity -= q;
+        free.set(cat, n - 1);
+        addRecv(id, q);
+      }
+    }
+    return out;
+  }
+
+  /** KInventory::IncreaseQuantity: PT_QUANTITY only, up to the templet quantity; returns the increase */
+  increaseQuantity(uid: bigint, n: number, templ: TempletOf): number {
+    const it = this.items.get(uid);
+    if (!it || n <= 0) return 0;
+    const t = templ(it.m_kItemInfo.m_iItemID);
+    if (!t || t.periodType !== PT.QUANTITY) return 0;
+    const inc = Math.max(0, Math.min(n, t.quantity - it.m_kItemInfo.m_iQuantity));
+    it.m_kItemInfo.m_iQuantity += inc;
+    return inc;
+  }
+
+  /**
+   * KInventory::InsertItem (after the DB created the item): checks the item against the templet (usage = period type,
+   * PT_QUANTITY 0 < q ≤ Quantity, PT_ENDURANCE 0 ≤ e ≤ Endurance, W/D |enchant| ≤ MAX) and puts it into the first
+   * empty slot of its category. Returns the slot info or undefined.
+   */
+  insertItem(uid: bigint, info: KItemInfo, templ: TempletOf): KInventoryItemInfo | undefined {
+    const t = templ(info.m_iItemID);
+    if (!t || info.m_cUsageType !== t.periodType) return undefined;
+    if (t.periodType === PT.QUANTITY && !(info.m_iQuantity > 0 && info.m_iQuantity <= t.quantity)) return undefined;
+    if (t.periodType === PT.ENDURANCE && !(info.m_sEndurance >= 0 && info.m_sEndurance <= t.endurance)) return undefined;
+    if ((t.type === IT.WEAPON || t.type === IT.DEFENCE) && Math.abs(info.m_cEnchantLevel) > MAX_ENCHANT_LEVEL) return undefined;
+    const cat = suitableCategory(t);
+    const row = this.slots.get(cat);
+    if (!row) return undefined;
+    const slot = row.indexOf(0n);
+    if (slot < 0) return undefined;
+    const it: KInventoryItemInfo = { m_iItemUID: uid, m_cSlotCategory: cat, m_sSlotID: slot, m_kItemInfo: structuredClone(info) };
+    row[slot] = uid;
+    this.items.set(uid, it);
+    return it;
+  }
+
+  /** total quantity of an item id in the slots (CheckRequiredItemToEnterDungeonRoom: IsEnoughItemExist) */
+  countItem(itemId: number): number {
+    let n = 0;
+    for (const it of this.items.values()) if (it.m_kItemInfo.m_iItemID === itemId) n += it.m_kItemInfo.m_iQuantity > 0 ? it.m_kItemInfo.m_iQuantity : 1;
+    return n;
+  }
+
+  /**
+   * DeleteItemOnlyInventory by id and quantity (DeleteRequiredItemToEnterDungeonRoom): lowest item UID first.
+   * Returns the changed slots (quantity 0 = removed) or undefined when there are not enough.
+   */
+  deleteItemQuantity(itemId: number, qty: number): { uid: bigint; quantity: number; info: KInventoryItemInfo }[] | undefined {
+    if (this.countItem(itemId) < qty) return undefined;
+    const out: { uid: bigint; quantity: number; info: KInventoryItemInfo }[] = [];
+    const uids = [...this.items.keys()].filter(u => this.items.get(u)!.m_kItemInfo.m_iItemID === itemId).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const uid of uids) {
+      if (qty <= 0) break;
+      const it = this.items.get(uid)!;
+      const have = it.m_kItemInfo.m_iQuantity > 0 ? it.m_kItemInfo.m_iQuantity : 1;
+      const d = Math.min(have, qty);
+      qty -= d;
+      const left = have - d;
+      if (left <= 0) {
+        this.items.delete(uid);
+        const row = this.slots.get(it.m_cSlotCategory);
+        if (row && row[it.m_sSlotID] === uid) row[it.m_sSlotID] = 0n;
+        out.push({ uid, quantity: 0, info: { ...it, m_kItemInfo: { ...it.m_kItemInfo, m_iQuantity: 0 } } });
+      } else {
+        it.m_kItemInfo.m_iQuantity = left;
+        out.push({ uid, quantity: left, info: structuredClone(it) });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Equipped PT_ENDURANCE items with endurance > 0 (KInventory::DecreaseEquippedItemEndurance*): `dmgOf` gives the
+   * damage per item (null = skip this item). KInventoryItem::DecreaseEndurance stops at 0.
+   */
+  decreaseEquippedEndurance(templ: TempletOf, dmgOf: (t: ItemTemplet) => number | null): { updates: KDecreaseEnduranceInfo[]; zero: KInventoryItemInfo[] } {
+    const updates: KDecreaseEnduranceInfo[] = [], zero: KInventoryItemInfo[] = [];
+    for (const uid of this.slots.get(ST.E_EQUIP) ?? []) {
+      if (uid === 0n) continue;
+      const it = this.items.get(uid)!;
+      const t = templ(it.m_kItemInfo.m_iItemID);
+      if (!t || t.periodType !== PT.ENDURANCE || it.m_kItemInfo.m_sEndurance <= 0) continue;
+      const d = dmgOf(t);
+      if (d === null) continue;
+      it.m_kItemInfo.m_sEndurance = Math.max(0, it.m_kItemInfo.m_sEndurance - d);
+      updates.push({ m_iItemUID: uid, m_iEndurance: it.m_kItemInfo.m_sEndurance });
+      if (it.m_kItemInfo.m_sEndurance === 0) zero.push(structuredClone(it));
+    }
+    return { updates, zero };
   }
 
   /** KInventory::GetSelectUnitInventoryInfo: non-empty categories except BANK and E_EQUIP */
