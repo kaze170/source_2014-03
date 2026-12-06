@@ -15,7 +15,7 @@ import { ERR } from '../proto/gen/errors';
 import { make } from '../proto/codec';
 import type {
   KUnitInfo, KLastPositionInfo, KSkillData, KUserSkillPageData, KInventoryItemInfo, KEGS_SELECT_UNIT_1_NOT, KEGS_SELECT_UNIT_2_NOT,
-  KEGS_SELECT_UNIT_3_NOT, KEGS_SELECT_UNIT_4_NOT, KEGS_SELECT_UNIT_5_NOT, KGamePlayStatus, KStat, KUnitSkillData, KTitleInfo, KCompleteQuestInfo, KDungeonClearInfo, KTCClearInfo,
+  KEGS_SELECT_UNIT_3_NOT, KEGS_SELECT_UNIT_4_NOT, KEGS_SELECT_UNIT_5_NOT, KGamePlayStatus, KStat, KUnitSkillData, KTitleInfo, KCompleteQuestInfo, KDungeonClearInfo, KTCClearInfo, KDungeonPlayInfo,
 } from '../proto/gen/types';
 import type { GameDB } from '../db/game';
 import { type GameData, VMI, isBattleFieldID, isVillageMapID, isRestFieldID } from '../data/gamedata';
@@ -95,6 +95,17 @@ export interface SelectedUnit {
   spirit: number;
   /** KUserDungeonManager henir reward count (normal) used by EGS_HENIR_REWARD_COUNT_NOT */
   henirNormal: number;
+  // ---- milestone 2 (doc 14) ----
+  /** the KUnitInfo of SELECT_UNIT_1_NOT, kept up to date for EGS_UPDATE_UNIT_INFO_NOT (GetUnitInfo) */
+  info: KUnitInfo;
+  /** KUserSpiritManager::IsSpiritUpdated */
+  spiritUpdated: boolean;
+  /** m_mapDungeonPlay (GDungeonPlay) */
+  dungeonPlay: Map<number, KDungeonPlayInfo>;
+  /** m_mapDungeonClear with the details (GDungeonClear) */
+  dungeonClearInfo: Map<number, KDungeonClearInfo>;
+  /** EXP / ED / level as last written to the DB (WriteUnitInfoToDB change values) */
+  saved: { exp: number; ed: number; level: number; spirit: number };
 }
 
 /** KUserDungeonManager::GetHenirRewardCountInfo (EGS_SELECT_UNIT_5_NOT / EGS_HENIR_REWARD_COUNT_NOT) */
@@ -155,6 +166,9 @@ export function selectUnit(ctx: SelectUnitContext, unitUid: bigint): SelectUnitR
     m_iDungeonID: r.dungeon_id, m_iMaxScore: r.max_score, m_cMaxTotalRank: r.max_rank, m_wstrClearTime: fmtLocal(r.clear_time), m_bNew: false,
   }]));
   const dungeonClear = new Set(mapDungeonClear.keys());
+  const mapDungeonPlay = new Map<number, KDungeonPlayInfo>(game.dungeonPlayList(uid).map(r => [r.dungeon_id, {
+    m_iDungeonID: r.dungeon_id, m_iPlayTimes: r.play_times, m_iClearTimes: r.clear_times, m_bNew: false,
+  }]));
   const mapTCClear = new Map<number, KTCClearInfo>(game.gup_get_tc_clear(uid).map(r => [r.tc_id, { m_iTCID: r.tc_id, m_wstrClearTime: fmtLocal(r.clear_time), m_bNew: false }]));
 
   // titles: several equipped → take all off, equip the first (gup_update_title_hang)
@@ -315,7 +329,7 @@ export function selectUnit(ctx: SelectUnitContext, unitUid: bigint): SelectUnitR
     m_wstrCSPointEndDate: ex.cs_end === null ? NO_DATE : fmtLocal(ex.cs_end),
     m_nNowBaseLevelEXP: gd.requireTotalExp(level), m_nNextBaseLevelEXP: gd.requireTotalExp(level + 1), m_nStraightVictories: 0,
     m_kStat: stat, m_kLastPos: pos, m_iWin: pvp.win, m_iLose: pvp.lose,
-    m_mapDungeonClear: mapDungeonClear, m_mapTCClear: mapTCClear, m_mapEquippedItem: equippedMap,
+    m_mapDungeonClear: mapDungeonClear, m_mapDungeonPlay: mapDungeonPlay, m_mapTCClear: mapTCClear, m_mapEquippedItem: equippedMap,
     m_UnitSkillData: {
       m_aEquippedSkill: equipped(slotA), m_aEquippedSkillSlotB: equipped(slotB),
       m_wstrSkillSlotBEndDate: slotBEnd === '' ? NO_DATE : fmtLocal(slotBEndTime), m_cSkillSlotBExpirationState: slotBState,
@@ -345,6 +359,8 @@ export function selectUnit(ctx: SelectUnitContext, unitUid: bigint): SelectUnitR
       rankForServer: pvp.rank, kFactor: pvp.kfactor, redistribution: !!pvp.redistribution,
     },
     resStone: ex.res_stone, spirit: info.spirit, henirNormal: henir.normal,
+    info: kUnitInfo, spiritUpdated: !!info.spirit_updated, dungeonPlay: mapDungeonPlay, dungeonClearInfo: mapDungeonClear,
+    saved: { exp: info.exp, ed: info.ed, level, spirit: info.spirit },
   };
 
   const not1 = make<KEGS_SELECT_UNIT_1_NOT>('KEGS_SELECT_UNIT_1_NOT', {

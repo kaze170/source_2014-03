@@ -3,7 +3,7 @@
  * 99 U2 / U10), with fake links, a fake clock and a fixed RNG.
  */
 import { describe, expect, test } from 'bun:test';
-import { DungeonRoom, RoomManager, RS, RT, LOADING_TIME_OUT_MS, emptyRoomUserInfo, makeRoomUid, roomTypeOfUid, type RoomLink } from '../src/game/room';
+import { DungeonRoom, RoomManager, RS, RT, LOADING_TIME_OUT_MS, emptyRoomUserInfo, makeRoomUid, roomTypeOfUid, type RoomLink, type RoomNpcDieNot, type UpdateDungeonUnitInfo } from '../src/game/room';
 import { Relay, SP, RELAY_MTU_MAX, RELAY_PEER_TIMEOUT_MS, XPT_UDP_PACKET_PACK } from '../src/net/relay';
 import { GameData, defaultGameDataDir } from '../src/data/gamedata';
 import { EV } from '../src/proto/gen/events';
@@ -29,6 +29,8 @@ describe('DungeonManager data (doc 11 §1)', () => {
 function fakeLink() {
   const sent: { id: number; body: any }[] = [];
   const calls: string[] = [];
+  const npcDie: RoomNpcDieNot[] = [];
+  const updates: UpdateDungeonUnitInfo[] = [];
   const link: RoomLink = {
     send: (id, body) => { sent.push({ id, body }); },
     gameStartNot: not => { calls.push('gameStart'); sent.push({ id: EV.EGS_STATE_CHANGE_GAME_START_NOT, body: not }); },
@@ -36,9 +38,18 @@ function fakeLink() {
     updateBuffInfo: () => { calls.push('buff'); },
     hackNot: t => { calls.push(`hack${t}`); },
     loadingTimeOut: () => { calls.push('timeout'); },
+    partyOpenDungeonRoomNot: not => { calls.push('partyOpen'); sent.push({ id: EV.EGS_PARTY_GAME_START_NOT, body: not }); },
+    npcDieNot: n => { calls.push('npcDie'); sent.push({ id: EV.EGS_NPC_UNIT_DIE_NOT, body: n.not }); npcDie.push(n); },
+    getItemNot: not => { sent.push({ id: EV.EGS_GET_ITEM_NOT, body: not }); },
+    insertItem: id => { calls.push(`insert${id}`); },
+    resultData: not => { sent.push({ id: EV.EGS_END_GAME_DUNGEON_RESULT_DATA_NOT, body: not }); },
+    updateDungeonUnitInfo: info => { updates.push(info); },
+    resultAllUnitSuccess: not => { sent.push({ id: EV.EGS_RESULT_ALL_UNIT_SUCCESS_NOT, body: not }); },
+    returnedToField: () => { calls.push('rtf'); },
+    clearTempInventory: () => { calls.push('clearTemp'); },
   };
   const last = (id: number) => [...sent].reverse().find(s => s.id === id)?.body;
-  return { link, sent, calls, last };
+  return { link, sent, calls, last, npcDie, updates };
 }
 
 function setup(authLevel = 0) {

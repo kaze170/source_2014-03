@@ -16,8 +16,11 @@
  *   - OnLeaveRoom in S_INIT / S_CLOSE answers ERR_ROOM_09 once (the original sent a second ACK).
  *   - HandleTimeOutUser sends one EGS_LEAVE_ROOM_NOT per timed-out unit with that unit's UID (the original sent
  *     one NOT with an end() iterator).
- * Not in v1: EXP / drops / END_GAME / result, event / time-drop / attribute monsters, henir, secret stages,
- * quests, statistics logs, buffs (the buff lists are empty), defence dungeons, intrusion, zombie checks.
+ * Milestone 2 (doc 14): single-open dungeon with the start count (§1.5), NPC EXP / ED / item drops (§2, §5.1–§5.2),
+ * pickup (§5.5), player death and play info (§6), END_GAME → Result_DUNGEON → UPDATE_DUNGEON_UNIT_INFO (§4, §7.2),
+ * RESULT_SUCCESS → return to field (§7.3), the leave penalty (§7.4).
+ * Not in v1: event / time-drop / attribute monsters, henir, secret-stage specials, quests, statistics logs, buffs
+ * (the buff lists are empty), defence dungeons, intrusion, zombie checks, parties (doc 14 §9 M2-5).
  */
 import { EV } from '../proto/gen/events';
 import { ERR } from '../proto/gen/errors';
@@ -26,8 +29,15 @@ import type {
   KRoomInfo, KRoomSlotInfo, KRoomUserInfo, KStat, KNPCUnitReq, KEGS_STATE_CHANGE_GAME_START_NOT, KEGS_PLAY_START_NOT,
   KEGS_GAME_LOADING_NOT, KEGS_LEAVE_ROOM_NOT, KEGS_LEAVE_ROOM_ACK, KEGS_DUNGEON_STAGE_LOAD_NOT, KEGS_NPC_UNIT_CREATE_NOT,
   KEGS_NPC_UNIT_DIE_REQ, KEGS_NPC_UNIT_DIE_NOT, KEGS_DUNGEON_SUB_STAGE_CLEAR_ACK, KEGS_UPDATE_BUFF_INFO_IN_ROOM_NOT, KBuffInfo,
+  KEXPData, KDropItemData, KEGS_DROP_ITEM_NOT, KEGS_GET_ITEM_REQ, KEGS_GET_ITEM_NOT, KEGS_USER_UNIT_DIE_REQ, KEGS_USER_UNIT_DIE_NOT,
+  KEGS_DUNGEON_PLAY_INFO_TO_SERVER_NOT, KDungeonPlayResultInfo, KEGS_END_GAME_NOT, KEGS_END_GAME_DUNGEON_RESULT_DATA_NOT,
+  KDungeonUnitResultInfo, KEGS_RESULT_ALL_UNIT_SUCCESS_NOT, KEGS_PARTY_GAME_START_NOT, KEGS_CHAR_LEVEL_UP_NOT, KInventoryItemInfo,
 } from '../proto/gen/types';
-import { type DungeonManager, type DungeonRng, type NextStage, defaultRng, CT, NUI_DUNGEON_CHECKER1, initNPCUnitReq } from '../data/dungeon';
+import { type DungeonManager, type DungeonRng, type NextStage, defaultRng, CT, NUI_DUNGEON_CHECKER1, initNPCUnitReq, isTutorialDungeon, DungeonManager as DM } from '../data/dungeon';
+import { type DropTable, isDropDieState, NDS, MG, monsterTypeFactor, levelBalanceRate, isEventDungeon, isItemDropDungeon, canEventDrop } from '../data/drop';
+import type { ItemTemplet } from '../data/gamedata';
+import { IT } from './inventory';
+import { dungeonResult, killWeight, weightByDungeonId, RANK } from './result';
 import { logger } from '../util/log';
 
 const log = logger('room');
@@ -63,6 +73,49 @@ export function makeRoomUid(index: number, roomType: number, serverId: number): 
   return (BigInt(serverId & 0xff) << 48n) | (BigInt(roomType & 0xff) << 40n) | BigInt(index & 0xff_ffff_ffff);
 }
 
+/** KDungeonRoom TE_TIME_COUNT: RE_TIME_COUNT_LIMIT (Room.h L24) */
+export const TIME_COUNT_LIMIT = 3;
+/** ReserveEndPlay delay after a player died (KRoom::CheckEndPlay) */
+export const END_PLAY_DELAY_MS = 15_000;
+/** S_RETURN_TO_FIELD: time a unit gets to leave before the next one (KRoom tick) */
+export const RETURN_TO_FIELD_GAP_MS = 3_000;
+/** CXSLRoom::TEAM_NUM */
+export const TN = { RED: 0, BLUE: 1, MONSTER: 2 } as const;
+/** CXSLUnit::UC_ARME_VOID_PRINCESS etc.: m_bSpecChar2 checks unit class 31 (M2-10) */
+const SPEC_CHAR2_CLASS = 31;
+/** NOT_LEAVE_ROOM_REASON_23 = disconnect (no endurance penalty) */
+const LEAVE_REASON_DISCONNECT = 133;
+/** KDungeonRoom::OnLeaveRoom: endurance damage of every equipped item (DecreaseEquippedItemEndurance( 2000 )) */
+export const LEAVE_ENDURANCE_DAMAGE = 2000;
+
+/** ERM_NPC_UNIT_DIE_NOT as the GS receives it (KERM_NPC_UNIT_DIE_NOT, the parts v1 uses) */
+export interface RoomNpcDieNot {
+  not: KEGS_NPC_UNIT_DIE_NOT;
+  dungeonIdAndDif: number;
+  userCount: number;
+  noDrop: boolean;
+  subStageExpNpcNum: number;
+  decreaseEndurance: boolean;
+}
+
+/** ERM_UPDATE_DUNGEON_UNIT_INFO_NOT (KERM_UPDATE_DUNGEON_UNIT_INFO_NOT, the parts v1 uses; doc 14 §4.3 / §7.4) */
+export interface UpdateDungeonUnitInfo {
+  /** what the GS adds (bonus parts, or the leave penalty) */
+  exp: number;
+  ed: number;
+  dungeonIdAndDif: number;
+  clear: boolean;
+  maxScore: number;
+  maxTotalRank: number;
+  userCount: number;
+  playTime: number;
+  outRoom: boolean;
+  /** m_mapGetItem: item id → count (display only) */
+  getItems: Map<number, number>;
+  /** leave with reason ≠ 23: endurance damage of the equipped items */
+  leaveEnduranceDamage: number;
+}
+
 /** messages from the room to one member's GS user (ERM_* ACK/NOT handlers of KGSUser) */
 export interface RoomLink {
   /** ACK/NOT whose GS handler only forwards it as the matching EGS_* event */
@@ -77,6 +130,25 @@ export interface RoomLink {
   hackNot(type: number): void;
   /** ERM_GAME_LOADING_TIME_OUT_NOT (the room already removed the user) */
   loadingTimeOut(): void;
+  // ---- milestone 2 ----
+  /** ERM_PARTY_OPEN_DUNGEON_ROOM_NOT (TimeCountFinishProcess): the GS enters S_ROOM and sends EGS_PARTY_GAME_START_NOT */
+  partyOpenDungeonRoomNot(not: KEGS_PARTY_GAME_START_NOT): void;
+  /** ERM_NPC_UNIT_DIE_NOT: EXP / level up / endurance / spirit on the GS */
+  npcDieNot(n: RoomNpcDieNot): void;
+  /** ERM_GET_ITEM_NOT: forward; m_mapGetED of this unit → in-memory ED */
+  getItemNot(not: KEGS_GET_ITEM_NOT): void;
+  /** ERM_GET_ITEM_INSERT_TO_INVENTORY_NOT: the GS creates the item (or puts it into the temp inventory) */
+  insertItem(itemId: number): void;
+  /** ERM_END_GAME_DUNGEON_RESULT_DATA_NOT */
+  resultData(not: KEGS_END_GAME_DUNGEON_RESULT_DATA_NOT): void;
+  /** ERM_UPDATE_DUNGEON_UNIT_INFO_NOT */
+  updateDungeonUnitInfo(info: UpdateDungeonUnitInfo): void;
+  /** ERM_RESULT_ALL_UNIT_SUCCESS_NOT: the GS answers ERM_NEXT_RETURN_TO_FIELD_NOT and sends EGS_RESULT_ALL_UNIT_SUCCESS_NOT */
+  resultAllUnitSuccess(not: KEGS_RESULT_ALL_UNIT_SUCCESS_NOT): void;
+  /** the S_RETURN_TO_FIELD tick removed this unit from the room */
+  returnedToField(): void;
+  /** ERM_CLEAR_TEMP_INVENTORY_NOT (after each EGS_DUNGEON_STAGE_START_NOT) */
+  clearTempInventory(): void;
 }
 
 export interface RoomDeps {
@@ -90,7 +162,14 @@ export interface RoomDeps {
   cnIP: string;
   rng?: DungeonRng;
   now?: () => number;
+  /** KDropTable (doc 14 §2); without it NPC deaths give nothing (the tutorial behaviour) */
+  drops?: DropTable;
+  /** CXSLItemManager::GetItemTemplet */
+  itemTemplet?: (itemId: number) => ItemTemplet | undefined;
 }
+
+/** KDungeonPlayInfo kept by KRoomUser::SetDungeonPlayInfo (EGS_DUNGEON_PLAY_INFO_TO_SERVER_NOT) */
+const emptyPlayInfo = (): KEGS_DUNGEON_PLAY_INFO_TO_SERVER_NOT => ({ m_ComboScore: 0, m_TechScore: 0, m_nDamageCount: 0, m_iTotalAttackedDamage: 0, m_iTotalRecoveryHP: 0, m_iUsingKindOfSkill: 0 });
 
 export class RoomUser {
   state: number = RUS.INIT;
@@ -104,7 +183,24 @@ export class RoomUser {
   stageId = -1;
   subStageId = -1;
   die = false;
+  // ---- result data (KRoomUser) ----
+  /** UpdateOldExpED: EXP / ED before the game (m_iCurEXP / m_iCurED of the open REQ) */
+  oldExp = 0;
+  oldED = 0;
+  rewardExp = 0;
+  rewardED = 0;
+  killNpc = 0;
+  playInfo = emptyPlayInfo();
+  /** SetDungeonUnitInfo (MY_USER_UNIT_INFO_TO_SERVER) */
+  playResult?: KDungeonPlayResultInfo;
+  resultSuccess = false;
+  /** AddItem (ERM_GET_ITEM_COMPLETE_NOT): item id → count */
+  readonly getItems = new Map<number, number>();
   constructor(public info: KRoomUserInfo, readonly link: RoomLink, public slot: number) {}
+  resetResult() {
+    this.rewardExp = 0; this.rewardED = 0; this.killNpc = 0; this.playInfo = emptyPlayInfo(); this.playResult = undefined;
+    this.resultSuccess = false; this.getItems.clear();
+  }
   get uid() { return this.info.m_nUnitUID; }
   get authLevel() { return this.info.m_cAuthLevel; }
   isPlaying() { return this.state === RUS.LOAD || this.state === RUS.PLAY; }
@@ -174,6 +270,28 @@ export class DungeonRoom {
   private readonly npcDropCount = new Map<string, number>();
   private readonly rng: DungeonRng;
   private readonly now: () => number;
+  // ---- milestone 2 ----
+  /** TimeCountForStartGame: remaining count and the time of the last count */
+  timeCount = 0;
+  private timeCountAt = 0;
+  /** m_nDropItemUID / m_mapDropItem */
+  dropUidSeq = 1;
+  readonly dropItems = new Map<number, { itemId: number; isGP: boolean; ed: number; got: boolean }>();
+  /** IncreaseMonsterDieCount: MTF → count */
+  readonly dieCount = new Map<number, number>();
+  /** GetSubStageExpNpcNum of the loaded stage: sub stage → count */
+  subStageExpNpc = new Map<number, number>();
+  isWin = false;
+  /** StartGame / StartPlay / EndPlay times (ms) for the play time */
+  private startGameAt = 0;
+  private startPlayAt = 0;
+  totalPlayTime = 0;
+  /** ReserveEndPlay */
+  private endPlayReservedAt = 0;
+  /** S_RETURN_TO_FIELD: units left to send, the unit just sent and when */
+  private rtfQueue: bigint[] = [];
+  private rtfSent = 0n;
+  private rtfAt = 0;
 
   constructor(readonly uid: bigint, readonly deps: RoomDeps) {
     this.rng = deps.rng ?? defaultRng;
@@ -285,6 +403,9 @@ export class DungeonRoom {
     this.state = RS.LOAD;
     // KDungeonMonsterManager::StartGame
     this.npcUidSeq = 1; this.aliveNpc.clear(); this.deadNpc.clear(); this.npcDropCount.clear();
+    this.dropUidSeq = 1; this.dropItems.clear(); this.dieCount.clear(); this.subStageExpNpc = new Map();
+    this.isWin = false; this.totalPlayTime = 0; this.endPlayReservedAt = 0; this.startGameAt = now; this.startPlayAt = now;
+    for (const m of this.members()) m.resetResult();
     this.stageId = 0; this.subStageId = 0;
     this.firstStage = true; this.firstSubStage = true;
     this.nextStage = clearedNextStage();
@@ -347,6 +468,7 @@ export class DungeonRoom {
     this.remaining = this.playTimeLimit;
     for (const m of this.members()) if (m.state === RUS.LOAD) { m.loadingProgress = -1; m.die = false; m.state = RUS.PLAY; }
     this.playTimeNotAt = this.now();
+    this.startPlayAt = this.playTimeNotAt;
     this.state = RS.PLAY;
   }
 
@@ -382,6 +504,9 @@ export class DungeonRoom {
     if (!r) return ack(ERR.ERR_ROOM_22);
     this.stageId = stageId;
     ack(ERR.NET_OK);
+    // GetSubStageExpNpcNum input (DungeonRoom.cpp L3120–3146): before the checker NPCs are added
+    const drops = this.deps.drops;
+    this.subStageExpNpc = drops ? DM.countExpNpcs(r.npcData, id => drops.isExpDropNpc(this.dungeonIdAndDif, id)) : new Map();
     // event / time-drop / secret-extra / attribute monsters: not for the tutorial and not in v1
     const not = make<KEGS_DUNGEON_STAGE_LOAD_NOT>('KEGS_DUNGEON_STAGE_LOAD_NOT', {
       m_iStageID: stageId, m_iNumMember: this.members().length, m_mapNPCData: new Map(), m_mapAttribNpcInfo: new Map(),
@@ -437,6 +562,8 @@ export class DungeonRoom {
     if (!this.allStageLoaded()) return;
     this.resetStageLoaded();
     this.broadcast(EV.EGS_DUNGEON_STAGE_START_NOT, { m_iStageID: this.stageId });
+    // CheckTempInventoryClear (normal dungeons; DungeonRoom.cpp L1998)
+    if (!isTutorialDungeon(this.dungeonId)) for (const m of this.members()) m.link.clearTempInventory();
   }
 
   // ------------------------------------------------------------------------------------------------
@@ -543,6 +670,7 @@ export class DungeonRoom {
     this.broadcast(EV.EGS_NPC_UNIT_CREATE_NOT, not);
   }
 
+  /** ERM_NPC_UNIT_DIE_REQ (DungeonRoom.cpp L3951; doc 14 §5.2) */
   npcUnitDie(unitUid: bigint, req: KEGS_NPC_UNIT_DIE_REQ): void {
     const m = this.user(unitUid);
     if (!m) return;
@@ -550,13 +678,395 @@ export class DungeonRoom {
     if (this.state !== RS.PLAY) return ack(ERR.ERR_ROOM_09);
     const npc = this.aliveNpc.get(req.m_nDieNPCUID);
     if (!npc) return ack(ERR.ERR_ROOM_21); // IsMonsterAlive == false (unknown or already dead)
-    ack(ERR.NET_OK);
     this.aliveNpc.delete(req.m_nDieNPCUID);
     this.deadNpc.set(req.m_nDieNPCUID, npc);
-    // EXP / drops / quest counters: v1 sends an empty EXP list (the tutorial NPCs are NO_DROP anyway).
-    // Killing the checker NPC (HCT_CANT_KILL_NPC) is a no-op in the original GS as well.
+    ack(ERR.NET_OK);
+    const drops = this.deps.drops;
+    // NPC templet (client NPCTemplet.lua, IS_NPC only); without drop data every NPC counts as a templet NPC
+    const isNpc = drops ? drops.npcTemplets.get(npc.m_NPCID) : true;
+    if (isNpc === undefined) return;
+    // Killing the checker NPC (HCT_DUNGEON_CANT_KILL_NPC_FIND) is only logged by the GS
+    const dieState = req.m_cNpcDieState;
+    const dropDie = isDropDieState(dieState);
+    if (isNpc && dropDie && dieState !== NDS.KILL_SELF && req.m_uiAttUnit !== -1n) {
+      const killer = this.user(req.m_uiAttUnit);
+      if (killer) killer.killNpc++;
+    }
     const not: KEGS_NPC_UNIT_DIE_NOT = { m_nDieNPCUID: req.m_nDieNPCUID, m_iNPCID: npc.m_NPCID, m_cAttUnitType: req.m_cAttUnitType, m_uiAttUnit: req.m_uiAttUnit, m_EXPList: new Map() };
-    this.broadcast(EV.EGS_NPC_UNIT_DIE_NOT, not);
+    const base: Omit<RoomNpcDieNot, 'not' | 'decreaseEndurance'> = {
+      dungeonIdAndDif: this.dungeonIdAndDif, userCount: this.members().length, noDrop: npc.m_bNoDrop,
+      subStageExpNpcNum: this.subStageExpNpc.get(this.subStageId) ?? 0,
+    };
+    if (!drops || npc.m_bNoDrop || !dropDie) {
+      for (const x of this.members()) x.link.npcDieNot({ ...base, not: { ...not, m_EXPList: new Map() }, decreaseEndurance: false });
+      return;
+    }
+    if (isNpc && npc.m_bActive) {
+      const f = monsterTypeFactor(npc.m_cMonsterGrade);
+      this.dieCount.set(f, (this.dieCount.get(f) ?? 0) + 1);
+    }
+    const live = this.members().filter(x => x.isPlaying());
+    const liveCount = Math.max(1, live.length); // GetLiveMember() ≥ 1
+    let dmg = 0;
+    for (const v of req.m_mapDamageByUser.values()) dmg += v;
+    let ratio = Math.fround(dmg / req.m_iNpcMaxHP);
+    if (Number.isNaN(ratio)) ratio = 1; // M2-9
+    const contribution = Math.fround(Math.min(1.5, Math.max(1, ratio)) / liveCount);
+    const eventDungeon = isEventDungeon(this.dungeonIdAndDif, id => this.deps.dungeons.isEventFlagged(id));
+    const factor = monsterTypeFactor(npc.m_cMonsterGrade);
+    const expRate = this.deps.dungeons.npcExpRate(this.dungeonIdAndDif, this.stageId, this.subStageId, npc.m_NPCID);
+    const expList = new Map<bigint, KEXPData>();
+    for (const x of live) {
+      const lf = levelBalanceRate(x.info.m_ucLevel, npc.m_Level);
+      const r = drops.normalNpcDrop({
+        dungeonIdAndDif: this.dungeonIdAndDif, npcId: npc.m_NPCID, npcLevel: npc.m_Level, levelFactor: lf, dungeonFactor: factor,
+        contribution, partyUserCount: live.length, dropRate: DROP_EVENT_PROB_DEFAULT, isBoss: npc.m_cMonsterGrade === MG.BOSS_NPC,
+        eventDungeon, rng: this.rng,
+      });
+      const d = r.drop;
+      drops.npcSpecialDrop(npc.m_NPCID, npc.m_cMonsterGrade, dieState, d.items, this.rng);
+      d.exp = Math.trunc(Math.fround(d.exp * expRate));
+      // KRoomUserManager::AddDungeonRewardEXP (party / socket bonus = 0 for one player in v1)
+      if (d.exp <= 0 && lf <= 0) expList.set(x.uid, { m_iEXP: 0, m_iPartyEXP: 0, m_iSocketOptEXP: 0, m_iEventBonusEXP: 0 });
+      else if (d.exp > 0 && !x.die) {
+        x.rewardExp += d.exp;
+        expList.set(x.uid, { m_iEXP: d.exp, m_iPartyEXP: 0, m_iSocketOptEXP: 0, m_iEventBonusEXP: 0 });
+      }
+      x.link.npcDieNot({ ...base, not: { ...not, m_EXPList: new Map(expList) }, decreaseEndurance: r.decreaseEndurance });
+      // drop items: ED bags, NPC items, static, event (only to this member)
+      const isTut = (id: number) => isTutorialDungeon(id);
+      const list: KDropItemData[] = [];
+      if (d.ed !== -1) for (let i = 0; i < d.gpNum; i++) list.push(this.createDropItem(d.gpItemId, true, d.ed, x.uid));
+      const items = d.items.filter(id => isItemDropDungeon(id, this.dungeonIdAndDif, isTut));
+      items.push(...drops.staticDropItem(this.dungeonIdAndDif, contribution, this.rng).filter(id => isItemDropDungeon(id, this.dungeonIdAndDif, isTut)));
+      if (npc.m_bActive && canEventDrop(this.dungeonIdAndDif, isTut)) {
+        items.push(...drops.eventDropItem(contribution, this.rng).filter(id => isItemDropDungeon(id, this.dungeonIdAndDif, isTut)));
+      }
+      for (const id of items) list.push(this.createDropItem(id, false, 0, x.uid));
+      if (list.length > 0) {
+        const dn: KEGS_DROP_ITEM_NOT = { m_DropItemDataList: list, m_CreatePos: req.m_DiePos };
+        x.link.send(EV.EGS_DROP_ITEM_NOT, dn);
+      }
+    }
+  }
+
+  /** KDungeonRoom::CreateItemProcess (L1049): UID, left / speed from rand(); the Center draws no enchant (doc 14 §5.2) */
+  private createDropItem(itemId: number, isGP: boolean, ed: number, owner: bigint): KDropItemData {
+    const uid = this.dropUidSeq++;
+    const left = this.rng.rand() % 2 === 1;
+    const speed = this.rng.rand() % 800 + 1;
+    this.dropItems.set(uid, { itemId, isGP, ed, got: false });
+    return { m_iItemID: itemId, m_iDropItemUID: uid, m_bLeft: left, m_fSpeed: speed, m_setGetPossibleUnitUID: [owner], m_cEnchantLevel: 0 };
+  }
+
+  // ------------------------------------------------------------------------------------------------
+  // ERM_GET_ITEM_REQ / ERM_GET_ITEM_COMPLETE_NOT (doc 14 §5.5)
+
+  getItem(unitUid: bigint, req: KEGS_GET_ITEM_REQ): void {
+    const m = this.user(unitUid);
+    if (!m) return;
+    const ack = (iOK: number) => m.link.send(EV.EGS_GET_ITEM_ACK, { m_iOK: iOK });
+    if (this.state !== RS.PLAY && this.state !== RS.RESULT) return ack(ERR.ERR_ROOM_09);
+    const d = this.dropItems.get(req.m_iDropItemUID);
+    if (!d) return ack(ERR.ERR_ITEM_00);
+    if (d.itemId !== req.m_kItemInfo.m_iItemID) return ack(ERR.ERR_ITEM_05);
+    if (d.got) return ack(ERR.ERR_ITEM_01);
+    const not = make<KEGS_GET_ITEM_NOT>('KEGS_GET_ITEM_NOT', {
+      m_GetUnitUID: unitUid, m_iItemID: d.itemId, m_iDropItemUID: req.m_iDropItemUID, m_cGetItemType: 0, m_bIsItemSuccess: false,
+      m_iTotalED: 0, m_mapGetED: new Map(), m_cEnchantLevel: 0,
+    });
+    let create = false;
+    if (d.isGP) {
+      // AddDungeonRewardED: ED ≤ 0, not playing or dead → fails (the drop stays)
+      if (d.ed <= 0 || !m.isPlaying() || m.die) return ack(ERR.ERR_ITEM_04);
+      m.rewardED += d.ed;
+      not.m_iTotalED = d.ed;
+      not.m_mapGetED.set(unitUid, { m_iED: d.ed, m_iBonusED: 0 });
+    } else {
+      const t = this.deps.itemTemplet?.(d.itemId);
+      if (!t) { d.got = true; return ack(ERR.ERR_ITEM_04); }
+      create = t.type !== IT.OUTLAY;
+    }
+    d.got = true;
+    ack(ERR.NET_OK);
+    if (create) m.link.insertItem(d.itemId);
+    for (const x of this.members()) x.link.getItemNot({ ...not, m_mapGetED: new Map(not.m_mapGetED) });
+  }
+
+  /** ERM_GET_ITEM_COMPLETE_NOT (PLAY / RESULT): AddItem( cid, id ) once per id (count 1; unknown templets skipped) */
+  getItemComplete(unitUid: bigint, itemIds: Iterable<number>): void {
+    if (this.state !== RS.PLAY && this.state !== RS.RESULT) return;
+    const m = this.user(unitUid);
+    if (!m) return;
+    for (const id of new Set(itemIds)) {
+      if (!this.deps.itemTemplet?.(id)) continue;
+      m.getItems.set(id, (m.getItems.get(id) ?? 0) + 1);
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------
+  // player death / play info (doc 14 §6)
+
+  /** ERM_USER_UNIT_DIE_REQ */
+  userUnitDie(unitUid: bigint, req: KEGS_USER_UNIT_DIE_REQ): void {
+    const m = this.user(unitUid);
+    if (!m) return;
+    const ack = (iOK: number) => m.link.send(EV.EGS_USER_UNIT_DIE_ACK, { m_fReBirthTime: 0, m_iOK: iOK, m_VP: 0, m_EXP: 0 });
+    if (this.state !== RS.PLAY) return ack(ERR.ERR_ROOM_09);
+    if (!m.isPlaying() || m.die) return ack(ERR.ERR_SLOT_07); // SetDie fails
+    m.die = true;
+    ack(ERR.NET_OK);
+    const not: KEGS_USER_UNIT_DIE_NOT = { m_KillerNPCUID: req.m_KillerNPCUID, m_KillerUserUnitUID: -1n, m_MaxDamageKillerUserUnitUID: -1n, m_KilledUserUnitUID: unitUid };
+    this.broadcast(EV.EGS_USER_UNIT_DIE_NOT, not);
+    this.endPlayReservedAt = this.now(); // ReserveEndPlay
+    if (this.goNext.next !== -1) this.sendGoNextAllNot();
+  }
+
+  /** ERM_USER_UNIT_DIE_COMPLETE_REQ (PLAY / RESULT): ACK + NOT{ UnitUID } */
+  userUnitDieComplete(unitUid: bigint): void {
+    const m = this.user(unitUid);
+    if (!m) return;
+    if (this.state !== RS.PLAY && this.state !== RS.RESULT) return m.link.send(EV.EGS_USER_UNIT_DIE_COMPLETE_ACK, { m_iOK: ERR.ERR_ROOM_09 });
+    m.link.send(EV.EGS_USER_UNIT_DIE_COMPLETE_ACK, { m_iOK: ERR.NET_OK });
+    this.broadcast(EV.EGS_USER_UNIT_DIE_COMPLETE_NOT, { m_UnitUID: unitUid });
+  }
+
+  /** ERM_DUNGEON_PLAY_INFO_TO_SERVER_NOT (PLAY only) */
+  dungeonPlayInfo(unitUid: bigint, info: KEGS_DUNGEON_PLAY_INFO_TO_SERVER_NOT): void {
+    if (this.state !== RS.PLAY) return;
+    const m = this.user(unitUid);
+    if (m) m.playInfo = { ...info };
+  }
+
+  // ------------------------------------------------------------------------------------------------
+  // END_GAME → result (doc 14 §4.1)
+
+  /** ERM_END_GAME_REQ (L5224): PLAY, host */
+  endGame(unitUid: bigint, winTeam: number): void {
+    const m = this.user(unitUid);
+    if (!m) return;
+    const ack = (iOK: number) => m.link.send(EV.EGS_END_GAME_ACK, { m_iOK: iOK });
+    if (this.state !== RS.PLAY) return ack(ERR.ERR_ROOM_09);
+    if (!m.host) return ack(ERR.ERR_ROOM_08);
+    ack(ERR.NET_OK);
+    if (winTeam === TN.RED) this.isWin = true;
+    this.endPlay();
+  }
+
+  /** KDungeonRoom::EndPlay → KRoom::EndPlay (Room.cpp L588): END_GAME_NOT to UL_PLAY, → S_RESULT */
+  private endPlay() {
+    const not = make<KEGS_END_GAME_NOT>('KEGS_END_GAME_NOT', { m_cRoomState: RS.RESULT, m_iWinTeam: this.isWin ? TN.RED : TN.MONSTER, m_vecSlot: [] });
+    const playing = this.members().filter(x => x.isPlaying());
+    for (const x of this.members()) if (x.isPlaying()) x.state = RUS.RESULT;
+    this.state = RS.RESULT;
+    this.endPlayReservedAt = 0;
+    not.m_vecSlot = this.slotInfo();
+    this.totalPlayTime = (this.now() - this.startPlayAt) / 1000;
+    for (const x of playing) x.link.send(EV.EGS_END_GAME_NOT, not);
+  }
+
+  /** ERM_MY_USER_UNIT_INFO_TO_SERVER_REQ (L5173; M2-3: one ACK) */
+  myUserUnitInfo(unitUid: bigint, roomUserInfo: KRoomUserInfo, result: KDungeonPlayResultInfo): void {
+    const m = this.user(unitUid);
+    if (!m) return;
+    const ack = (iOK: number) => m.link.send(EV.EGS_MY_USER_UNIT_INFO_TO_SERVER_ACK, { m_iOK: iOK });
+    if (this.state !== RS.RESULT) return ack(ERR.ERR_ROOM_09);
+    if (roomUserInfo.m_nUnitUID !== unitUid) return ack(ERR.ERR_ROOM_17);
+    m.info = roomUserInfo;
+    // ERM_CHANGE_ROOM_USER_INFO_NOT → each GS: EGS_CHANGE_USER_INFO_NOT
+    for (const x of this.members()) x.link.send(EV.EGS_CHANGE_USER_INFO_NOT, { m_iUnitUID: unitUid, m_cUnitClass: roomUserInfo.m_cUnitClass, m_wstrGuildName: '' });
+    if (m.state !== RUS.RESULT) return ack(ERR.ERR_ROOM_01); // SetDungeonUnitInfo: only units of the result
+    m.playResult = { ...result };
+    ack(ERR.NET_OK);
+    this.checkDungeonUnitInfoSuccess();
+  }
+
+  /** CheckDungeonUnitInfoSuccess (L1149): everybody of the result sent the unit info → Result_DUNGEON */
+  private checkDungeonUnitInfoSuccess() {
+    const inResult = this.members().filter(x => x.state === RUS.RESULT);
+    if (inResult.length === 0 || inResult.some(x => !x.playResult)) return;
+    const n = this.members().length;
+    const w = killWeight(this.dieCount);
+    const fConst = weightByDungeonId(this.dungeonIdAndDif);
+    const sec = this.totalPlayTime;
+    const not = make<KEGS_END_GAME_DUNGEON_RESULT_DATA_NOT>('KEGS_END_GAME_DUNGEON_RESULT_DATA_NOT', {
+      m_nSec: Math.trunc(sec), m_bIsWin: this.isWin, m_iDungeonID: this.dungeonId, m_cDifficulty: this.difficulty, m_cDungeonMode: this.dungeonMode,
+      m_vecDungeonUnitInfo: [], m_mapOngoingQuest: new Map(), m_mapHaveExpInDungeon: new Map(), m_mapSuitableLevelInfo: new Map(),
+      m_bSpecChar1: true, m_bSpecChar2: this.members().some(x => x.info.m_cUnitClass === SPEC_CHAR2_CLASS), // M2-10
+    });
+    const updates = new Map<bigint, UpdateDungeonUnitInfo>();
+    for (const x of inResult) {
+      const pr = x.playResult!;
+      const o = dungeonResult({
+        die: x.die, level: x.info.m_ucLevel, totalScore: pr.m_TotalScore, comboScore: pr.m_ComboScore, techScore: pr.m_TechScore,
+        damageCount: pr.m_nDamageCount, attackedDamage: pr.m_iTotalAttackedDamage, recoveryHP: pr.m_iTotalRecoveryHP,
+        usingKindOfSkill: pr.m_iUsingKindOfSkill, baseHP: x.info.m_kGameStat.m_iBaseHP, rewardExp: x.rewardExp, rewardED: x.rewardED,
+      }, { n, sec, w, fConst, isWin: this.isWin, limitsLevel: this.deps.limitsLevel });
+      const ri = make<KDungeonUnitResultInfo>('KDungeonUnitResultInfo', {
+        m_UnitUID: x.uid, m_bIsDie: x.die, m_nTotalScore: pr.m_TotalScore, m_nComboScore: pr.m_ComboScore, m_nTechnicalScore: pr.m_TechScore,
+        m_nDamaged: pr.m_nDamageCount, m_nOldED: x.oldED, m_nOldEXP: x.oldExp, m_nED: o.ed, m_nEXP: o.exp, m_nClearBonusEXP: o.clearBonusExp,
+        m_nRankBonusEXP: o.rankBonusExp, m_nKillNPCNum: Math.max(1, x.killNpc),
+        m_cComboRank: o.combo.rank, m_cTechnicalRank: o.tech.rank, m_cDamagedRank: o.damage.rank, m_cTimeRank: o.time.rank, m_cTotalRank: o.total,
+        m_bIsMVP: false,
+      });
+      not.m_vecDungeonUnitInfo.push(ri);
+      updates.set(x.uid, {
+        exp: o.updateExp, ed: o.updateED, dungeonIdAndDif: this.dungeonIdAndDif, clear: o.clear, maxScore: pr.m_TotalScore,
+        maxTotalRank: x.die ? RANK.F : o.total, userCount: n, playTime: Math.trunc(sec), outRoom: false, getItems: new Map(x.getItems),
+        leaveEnduranceDamage: 0,
+      });
+    }
+    for (const x of this.members()) x.link.resultData(not);
+    for (const x of inResult) x.link.updateDungeonUnitInfo(updates.get(x.uid)!);
+  }
+
+  /** ERM_STATE_CHANGE_RESULT_REQ (RESULT, host): ACK; NOT to UL_RESULT */
+  stateChangeResult(unitUid: bigint): void {
+    const m = this.user(unitUid);
+    if (!m) return;
+    const ack = (iOK: number) => m.link.send(EV.EGS_STATE_CHANGE_RESULT_ACK, { m_iOK: iOK });
+    if (this.state !== RS.RESULT) return ack(ERR.ERR_ROOM_09);
+    if (!m.host) return ack(ERR.ERR_ROOM_08);
+    ack(ERR.NET_OK);
+    const not = { m_cRoomState: this.state, m_vecSlot: this.slotInfo() };
+    for (const x of this.members()) if (x.state === RUS.RESULT) x.link.send(EV.EGS_STATE_CHANGE_RESULT_NOT, not);
+  }
+
+  /** ERM_RESULT_SUCCESS_REQ (doc 14 §7.3): ACK{ OK, DungeonID }; all done → EndGame → S_RETURN_TO_FIELD */
+  resultSuccess(unitUid: bigint): void {
+    const m = this.user(unitUid);
+    if (!m) return;
+    if (this.state !== RS.RESULT) return m.link.send(EV.EGS_RESULT_SUCCESS_ACK, { m_iOK: ERR.ERR_ROOM_17, m_iDungeonID: 0 });
+    m.resultSuccess = true;
+    m.link.send(EV.EGS_RESULT_SUCCESS_ACK, { m_iOK: ERR.NET_OK, m_iDungeonID: this.dungeonIdAndDif });
+    this.checkResultSuccess();
+  }
+
+  /** KRoom::CheckResultSuccess → EndGame (→ WAIT) → S_RETURN_TO_FIELD; the first unit (by UID) gets the NOT */
+  private checkResultSuccess() {
+    if (this.state !== RS.RESULT) return;
+    if (this.members().some(x => x.state === RUS.RESULT && !x.resultSuccess)) return;
+    // KRoom::EndGame
+    for (const x of this.members()) { x.state = RUS.INIT; x.die = false; }
+    this.dropItems.clear();
+    this.state = RS.RETURN_TO_FIELD;
+    this.rtfQueue = this.members().map(x => x.uid).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    this.sendReturnToField();
+  }
+
+  private sendReturnToField() {
+    const uid = this.rtfQueue[0];
+    const x = uid !== undefined ? this.user(uid) : undefined;
+    if (uid === undefined || !x) { this.rtfSent = 0n; if (this.state === RS.RETURN_TO_FIELD) this.state = RS.WAIT; return; }
+    this.rtfSent = uid;
+    this.rtfAt = this.now();
+    x.link.resultAllUnitSuccess({
+      m_RoomInfo: this.roomInfo(), m_vecSlot: this.slotInfo(),
+      m_kReturnToFieldInfo: { m_iReturnToFieldUnitUID: uid, m_iRoomUID: this.uid, m_setRemainUnitUID: this.rtfQueue.slice(1) },
+    });
+  }
+
+  /** ERM_NEXT_RETURN_TO_FIELD_NOT (state 8): drop the sent unit from the queue; empty → WAIT, else the next one */
+  nextReturnToField(unitUid: bigint): void {
+    if (this.state !== RS.RETURN_TO_FIELD) return;
+    this.rtfQueue = this.rtfQueue.filter(u => u !== unitUid);
+    if (this.rtfSent === unitUid) this.rtfSent = 0n;
+    if (this.rtfQueue.length === 0) { this.state = RS.WAIT; return; }
+    this.sendReturnToField();
+  }
+
+  /** S_RETURN_TO_FIELD tick: after 3 s the sent unit leaves the room; then the next one or WAIT */
+  private checkReturnToField() {
+    if (this.rtfSent === 0n || this.now() - this.rtfAt < RETURN_TO_FIELD_GAP_MS) return;
+    const uid = this.rtfSent;
+    this.rtfSent = 0n;
+    this.rtfQueue = this.rtfQueue.filter(u => u !== uid);
+    const x = this.user(uid);
+    if (x && this.removeUser(uid)) { x.link.returnedToField(); this.afterLeave([uid]); }
+    if (this.state === RS.CLOSE) return;
+    if (this.rtfQueue.length === 0) this.state = RS.WAIT;
+    else this.sendReturnToField();
+  }
+
+  // ------------------------------------------------------------------------------------------------
+  // GS → room notifications
+
+  /** ERM_CHAR_LEVEL_UP_NOT (WAIT / LOAD / PLAY / RESULT): SetRoomUserInfo, broadcast EGS_CHAR_LEVEL_UP_NOT */
+  charLevelUp(info: KRoomUserInfo, baseStat: KStat): void {
+    if (!([RS.WAIT, RS.LOAD, RS.PLAY, RS.RESULT] as number[]).includes(this.state)) return;
+    const m = this.user(info.m_nUnitUID);
+    if (!m) return;
+    m.info = info;
+    const not: KEGS_CHAR_LEVEL_UP_NOT = { m_iUnitUID: info.m_nUnitUID, m_ucLevel: info.m_ucLevel, m_kBaseStat: baseStat, m_kGameStat: info.m_kGameStat };
+    this.broadcast(EV.EGS_CHAR_LEVEL_UP_NOT, not);
+  }
+
+  /** ERM_ZERO_ENDURANCE_ITEM_IN_ROOM_NOT → broadcast EGS_ZERO_ENDURANCE_ITEM_IN_ROOM_NOT */
+  zeroEnduranceItem(info: KRoomUserInfo, slots: KInventoryItemInfo[]): void {
+    const m = this.user(info.m_nUnitUID);
+    if (!m) return;
+    m.info = info;
+    this.broadcast(EV.EGS_ZERO_ENDURANCE_ITEM_IN_ROOM_NOT, { m_UnitUID: info.m_nUnitUID, m_vecInventorySlotInfo: slots, m_kGameStat: info.m_kGameStat });
+  }
+
+  // ------------------------------------------------------------------------------------------------
+  // ERM_SINGLE_OPEN_DUNGEON_ROOM_REQ (L2469) + TimeCountForStartGame (Room.cpp L255) (doc 14 §1.5)
+
+  /** returns m_iOK of ERM_SINGLE_OPEN_DUNGEON_ROOM_ACK; on success the first TIME_COUNT_NOT was already sent */
+  singleOpen(req: KRoomInfo, info: KRoomUserInfo, link: RoomLink, oldExp: number, oldED: number): number {
+    const r = this.open(req, info, link);
+    if (r.iOK !== ERR.NET_OK) return r.iOK;
+    const m = this.user(info.m_nUnitUID)!;
+    m.oldExp = oldExp; m.oldED = oldED;
+    for (const x of this.members()) x.ready = true; // SetAllReady
+    this.timeCount = TIME_COUNT_LIMIT;
+    this.timeCountAt = this.now();
+    this.state = RS.TIME_COUNT;
+    // the first NOT keeps m_iRoomUID 0 (constructor value)
+    this.broadcast(EV.EGS_GAME_START_TIME_COUNT_NOT, { m_iRoomUID: 0n, m_cSecondCount: this.timeCount, m_bIsDungeonRoom: true });
+    return ERR.NET_OK;
+  }
+
+  /** KRoom::CheckTimeCount: every second count − 1; > 0 → NOT (with the room UID); 0 → TimeCountFinishProcess */
+  private checkTimeCount() {
+    if ((this.now() - this.timeCountAt) / 1000 <= 1.0) return;
+    this.timeCountAt = this.now();
+    this.timeCount--;
+    if (this.timeCount > 0) {
+      this.broadcast(EV.EGS_GAME_START_TIME_COUNT_NOT, { m_iRoomUID: this.uid, m_cSecondCount: this.timeCount, m_bIsDungeonRoom: true });
+      return;
+    }
+    // I_TO_WAIT → KDungeonRoom::TimeCountFinishProcess (L2146): StartGame → ERM_PARTY_OPEN_DUNGEON_ROOM_NOT
+    this.state = RS.WAIT;
+    this.startGame();
+    const not = make<KEGS_PARTY_GAME_START_NOT>('KEGS_PARTY_GAME_START_NOT', {
+      m_sWorldID: this.worldId, m_RoomInfo: this.roomInfo(), m_vecSlot: this.slotInfo(), m_vecObserverSlot: this.observerSlotInfo(), m_wstrCNIP: '', m_vecInventorySlotInfo: [],
+    });
+    for (const x of this.members()) x.link.partyOpenDungeonRoomNot({ ...not, m_wstrCNIP: this.checkAuthLevel(x.uid) ? this.deps.cnIP : '' });
+  }
+
+  /** KRoom::CheckEndPlay: reserved, 15 s passed and nobody is alive → EndPlay (lost) */
+  private checkEndPlay() {
+    if (this.endPlayReservedAt === 0 || this.now() - this.endPlayReservedAt < END_PLAY_DELAY_MS) return;
+    const playing = this.members().filter(x => x.isPlaying());
+    if (playing.length > 0 && playing.every(x => x.die)) this.endPlay();
+    else this.endPlayReservedAt = 0;
+  }
+
+  /** KDungeonRoom::OnLeaveRoom (L5867; doc 14 §7.4): normal dungeon in LOAD / PLAY → UPDATE_DUNGEON_UNIT_INFO */
+  private leavePenalty(m: RoomUser, reason: number) {
+    if (isTutorialDungeon(this.dungeonId)) return;
+    if (this.state !== RS.LOAD && this.state !== RS.PLAY) return;
+    const elapsed = (this.now() - this.startGameAt) / 1000;
+    const loading = (this.startPlayAt - this.startGameAt) / 1000;
+    m.link.updateDungeonUnitInfo({
+      exp: 0, // M2-11
+      ed: m.die ? 0 : -(m.info.m_ucLevel * 100), // the GS clamps at 0 (M2-7)
+      dungeonIdAndDif: this.dungeonIdAndDif, clear: false, maxScore: 0, maxTotalRank: 0, userCount: this.members().length,
+      playTime: Math.trunc(elapsed + 0.5 - (this.state === RS.PLAY ? loading : 0)), outRoom: true,
+      getItems: m.die ? new Map(m.getItems) : new Map(),
+      leaveEnduranceDamage: reason !== LEAVE_REASON_DISCONNECT ? LEAVE_ENDURANCE_DAMAGE : 0,
+    });
   }
 
   // ------------------------------------------------------------------------------------------------
@@ -569,7 +1079,10 @@ export class DungeonRoom {
     // the tutorial sends no ERM_UPDATE_DUNGEON_UNIT_INFO_NOT; statistics / logs are not kept in v1
     if (reason === ERR.NOT_LEAVE_ROOM_REASON_22 || reason === ERR.NOT_LEAVE_ROOM_REASON_27 || reason === ERR.NOT_LEAVE_ROOM_REASON_34) ack.m_iReason = reason;
     if (this.state === RS.WAIT || this.state === RS.RETURN_TO_FIELD) ack.m_bNotLeaveParty = true;
+    const m = this.user(unitUid);
+    if (m) this.leavePenalty(m, reason);
     if (!this.removeUser(unitUid)) { ack.m_iOK = ERR.ERR_SLOT_04; return ack; }
+    if (this.state === RS.RETURN_TO_FIELD) this.nextReturnToField(unitUid);
     this.afterLeave([unitUid]);
     return ack;
   }
@@ -596,6 +1109,7 @@ export class DungeonRoom {
       this.broadcast(EV.EGS_LEAVE_ROOM_NOT, not);
     }
     if (this.state === RS.LOAD || this.state === RS.PLAY) this.checkLoadingSuccess();
+    if (this.state === RS.RESULT) { this.checkDungeonUnitInfoSuccess(); this.checkResultSuccess(); }
   }
 
   /** KDungeonRoom::CheckLoadingSuccess: the leaver may have been the last one everybody waited for */
@@ -613,8 +1127,10 @@ export class DungeonRoom {
   tick(): boolean {
     switch (this.state) {
       case RS.CLOSE: return true;
+      case RS.TIME_COUNT: this.checkTimeCount(); break;
       case RS.LOAD: this.checkGameLoadingTimeOut(); break;
-      case RS.PLAY: this.checkRemainingPlayTime(); this.checkGameLoadingTimeOut(); break;
+      case RS.PLAY: this.checkRemainingPlayTime(); this.checkGameLoadingTimeOut(); if (this.state === RS.PLAY) this.checkEndPlay(); break;
+      case RS.RETURN_TO_FIELD: this.checkReturnToField(); break;
     }
     return false;
   }

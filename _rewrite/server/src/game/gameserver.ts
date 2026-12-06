@@ -22,14 +22,19 @@ import type {
   KEGS_CREATE_TUTORIAL_ROOM_REQ, KEGS_CREATE_TUTORIAL_ROOM_ACK, KEGS_STATE_CHANGE_GAME_START_REQ, KEGS_GAME_LOADING_REQ, KEGS_DUNGEON_STAGE_LOAD_REQ,
   KEGS_DUNGEON_SUB_STAGE_OPEN_REQ, KEGS_DUNGEON_SUB_STAGE_GO_NEXT_REQ, KEGS_DUNGEON_SUB_STAGE_LOAD_COMPLETE_REQ, KEGS_DUNGEON_SUB_STAGE_CLEAR_REQ,
   KEGS_NPC_UNIT_CREATE_REQ, KEGS_NPC_UNIT_DIE_REQ, KEGS_LEAVE_ROOM_REQ, KEGS_LEAVE_ROOM_ACK, KRoomUserInfo, KStat,
+  KEGS_UPDATE_UNIT_INFO_NOT, KEGS_CHAR_LEVEL_UP_NOT, KItemInfo, KTempInventoryItemInfo, KEGS_GET_TEMP_ITEM_REQ, KEGS_GET_TEMP_ITEM_ACK,
+  KEGS_QUICK_START_DUNGEON_GAME_REQ, KEGS_QUICK_START_DUNGEON_GAME_ACK, KRoomInfo, KEGS_PARTY_GAME_START_NOT, KEGS_GET_ITEM_REQ,
+  KEGS_USER_UNIT_DIE_REQ, KEGS_DUNGEON_PLAY_INFO_TO_SERVER_NOT, KEGS_END_GAME_REQ, KEGS_MY_USER_UNIT_INFO_TO_SERVER_REQ,
 } from '../proto/gen/types';
 import { AccountDB, makeOTP, BLOCK_TYPE } from '../db/account';
 import { GameDB, type UnitListRow } from '../db/game';
 import { GameData, defaultGameDataDir, isInitNormalJob } from '../data/gamedata';
 import { FieldManager } from './field';
 import { selectUnit, canEnterVillage, CGCT_SELECT_CHAR, henirRewardCount, type SelectedUnit } from './selectunit';
-import { RoomManager, RT, roomTypeOfUid, emptyRoomUserInfo, defaultRoomInfo, type DungeonRoom, type RoomLink } from './room';
-import { isSinglePlayDungeon } from '../data/dungeon';
+import { RoomManager, RT, roomTypeOfUid, emptyRoomUserInfo, defaultRoomInfo, type DungeonRoom, type RoomLink, type RoomNpcDieNot, type UpdateDungeonUnitInfo } from './room';
+import { isSinglePlayDungeon, isTutorialDungeon, defaultRng, DT, type DungeonRng } from '../data/dungeon';
+import { isEventDungeon } from '../data/drop';
+import { IT, PT, IG, suitableCategory, newItemInfo } from './inventory';
 import { computeNewPvpRank, pvpRankForClient, PVPRANK } from './pvp';
 import { itemInfoFromRow } from './inventory';
 import { TRServer } from '../net/tr';
@@ -63,6 +68,10 @@ const LO_HIGH = 35;
 const FIELD_SYNC_GAP_MS = 1500;
 /** KFieldManager: user limit of one field (Field.cpp EnterField) */
 const FIELD_MAX_USER = 3000;
+/** XSLDungeon.h DUNGEON_DEFAULT_LIMIT_PLAY_TIME */
+const DUNGEON_DEFAULT_LIMIT_PLAY_TIME = 19999;
+/** CXSLDungeon::DUNGEON_MODE */
+const DM = { INVALID: 0, HENIR_PRACTICE: 1, HENIR_CHALLENGE: 2, SECRET_NORMAL: 3, SECRET_HELL: 4 } as const;
 
 const gameDataCache = new Map<string, GameData>();
 /** GameData is immutable after load; tests start many servers on the same directory */
@@ -101,6 +110,14 @@ export class GSUser {
   dungeonGame = { id: 0, difficulty: 0, mode: 0 };
   /** KUserDungeonManager play count (PLAY_START_NOT) */
   dungeonPlayCount = 0;
+  /** U14: the room of EGS_QUICK_START_DUNGEON_GAME_REQ during the start count (the original keeps RoomUID 0 there) */
+  countdownRoomUid = 0n;
+  /** KTempInventory (doc 14 §5.7) */
+  tempInv = { seq: 0, items: new Map<number, KTempInventoryItemInfo>() };
+  /** SetDungeonRequiredItemID */
+  requiredItem = { id: 0, qty: 0 };
+  /** items whose endurance / quantity changed since the last WriteUnitInfoToDB */
+  dirtyItems = new Set<bigint>();
   /** KRepeatEventFilter: REQ ids waiting for their ACK */
   private pending = new Map<number, number>(); // ackId -> reqId
   constructor(readonly s: Session, readonly gs: GameServer) {}
@@ -152,6 +169,8 @@ export class GameServer {
   readonly tr: TRServer;
   /** in-process Center rooms (doc 11) */
   readonly rooms: RoomManager;
+  /** rand() of the GS and the rooms (U13: tests inject a fixed sequence) */
+  rng: DungeonRng = defaultRng;
 
   constructor(readonly cfg: Config, readonly gcfg: GameServerCfg, readonly accounts: AccountDB, readonly game: GameDB, readonly login: LoginUserList) {
     this.gd = loadGameData(cfg.server.gameDataDir || defaultGameDataDir());
@@ -167,6 +186,8 @@ export class GameServer {
     this.rooms = new RoomManager({
       dungeons: this.gd.dungeon, limitsLevel: this.gd.sysVal.limitsLevel,
       relayIP: cfg.server.publicIP, relayPort: gcfg.udpPort, cnIP: cfg.server.publicIP,
+      rng: { rand: () => this.rng.rand(), roulette: () => this.rng.roulette() },
+      drops: this.gd.drops, itemTemplet: id => this.gd.items.get(id),
     }, gcfg.serverUID);
   }
 
@@ -254,6 +275,34 @@ export class GameServer {
         case EV.EGS_NPC_UNIT_CREATE_REQ: return this.onNpcUnitCreate(u, decodeEvent<KEGS_NPC_UNIT_CREATE_REQ>(ev));
         case EV.EGS_NPC_UNIT_DIE_REQ: return this.onNpcUnitDie(u, decodeEvent<KEGS_NPC_UNIT_DIE_REQ>(ev));
         case EV.EGS_LEAVE_ROOM_REQ: return this.onLeaveRoom(u, decodeEvent<KEGS_LEAVE_ROOM_REQ>(ev));
+        // ---- milestone 2: normal dungeon (doc 14) ----
+        case EV.EGS_QUICK_START_DUNGEON_GAME_REQ: return this.onQuickStartDungeon(u, decodeEvent<KEGS_QUICK_START_DUNGEON_GAME_REQ>(ev));
+        case EV.EGS_GET_ITEM_REQ: {
+          const req = decodeEvent<KEGS_GET_ITEM_REQ>(ev);
+          return this.roomOf(u, EV.EGS_GET_ITEM_ACK)?.getItem(u.charUid, req);
+        }
+        case EV.EGS_GET_TEMP_ITEM_REQ: return this.onGetTempItem(u, decodeEvent<KEGS_GET_TEMP_ITEM_REQ>(ev));
+        case EV.EGS_USER_UNIT_DIE_REQ: {
+          const req = decodeEvent<KEGS_USER_UNIT_DIE_REQ>(ev);
+          return this.roomOf(u, EV.EGS_USER_UNIT_DIE_ACK)?.userUnitDie(u.charUid, req);
+        }
+        case EV.EGS_USER_UNIT_DIE_COMPLETE_REQ: return this.roomOf(u, EV.EGS_USER_UNIT_DIE_COMPLETE_ACK)?.userUnitDieComplete(u.charUid);
+        case EV.EGS_DUNGEON_PLAY_INFO_TO_SERVER_NOT: {
+          const req = decodeEvent<KEGS_DUNGEON_PLAY_INFO_TO_SERVER_NOT>(ev);
+          if (u.state === GS.ROOM && u.roomUid !== 0n) this.myRoom(u)?.dungeonPlayInfo(u.charUid, req);
+          return;
+        }
+        case EV.EGS_END_GAME_REQ: {
+          const req = decodeEvent<KEGS_END_GAME_REQ>(ev);
+          return this.onRoomForward(u, EV.EGS_END_GAME_REQ, EV.EGS_END_GAME_ACK, r => r.endGame(u.charUid, req.m_iWinTeam));
+        }
+        case EV.EGS_MY_USER_UNIT_INFO_TO_SERVER_REQ: {
+          const req = decodeEvent<KEGS_MY_USER_UNIT_INFO_TO_SERVER_REQ>(ev);
+          return this.onRoomForward(u, EV.EGS_MY_USER_UNIT_INFO_TO_SERVER_REQ, EV.EGS_MY_USER_UNIT_INFO_TO_SERVER_ACK,
+            r => r.myUserUnitInfo(u.charUid, this.roomUserInfo(u, u.unit!), req.m_kMyPlayResult));
+        }
+        case EV.EGS_STATE_CHANGE_RESULT_REQ: return this.onRoomForward(u, EV.EGS_STATE_CHANGE_RESULT_REQ, EV.EGS_STATE_CHANGE_RESULT_ACK, r => r.stateChangeResult(u.charUid));
+        case EV.EGS_RESULT_SUCCESS_REQ: return this.roomOf(u, EV.EGS_RESULT_SUCCESS_ACK)?.resultSuccess(u.charUid);
         default: s.log.warn(`unhandled event ${ev.id}`);
       }
     };
@@ -934,7 +983,14 @@ export class GameServer {
   /** the KGSUser handlers of the ERM_* ACK/NOTs a room sends to this user */
   private roomLink(u: GSUser): RoomLink {
     return {
-      send: (id, body) => u.send(id, body),
+      send: (id, body) => {
+        // ERM_RESULT_SUCCESS_ACK (L2739): a dungeon without spirit → NOT_LEAVE_ROOM_REASON_14
+        if (id === EV.EGS_RESULT_SUCCESS_ACK) {
+          const b = body as { m_iOK: number; m_iDungeonID: number };
+          if (b.m_iOK === ERR.NET_OK && !this.checkingSpirit(u, b.m_iDungeonID)) body = { ...b, m_iOK: ERR.NOT_LEAVE_ROOM_REASON_14 };
+        }
+        u.send(id, body);
+      },
       // ERM_GAME_START_NOT: the GS adds the current spirit
       gameStartNot: not => u.send(EV.EGS_STATE_CHANGE_GAME_START_NOT, { ...not, m_iSpirit: u.unit?.spirit ?? 0 }),
       // ERM_PLAY_START_NOT: dungeon play count, EGS_HENIR_REWARD_COUNT_NOT, then EGS_PLAY_START_NOT (epic quest events: not in v1)
@@ -958,6 +1014,35 @@ export class GameServer {
         if (u.state === GS.ROOM) u.state = GS.FIELD_MAP;
         u.send(EV.EGS_GAME_LOADING_TIME_OUT_NOT);
       },
+      partyOpenDungeonRoomNot: not => this.onPartyOpenDungeonRoom(u, not),
+      npcDieNot: n => this.onNpcDieNot(u, n),
+      // ERM_GET_ITEM_NOT: m_mapGetED of this unit → m_iED (memory only)
+      getItemNot: not => {
+        const e = not.m_mapGetED.get(u.charUid);
+        if (e && u.unit) u.unit.ed += e.m_iED + e.m_iBonusED;
+        u.send(EV.EGS_GET_ITEM_NOT, not);
+      },
+      insertItem: itemId => this.onInsertDropItem(u, itemId),
+      // ERM_END_GAME_DUNGEON_RESULT_DATA_NOT (GSUserDungeon.cpp L294): lost → crystal 0; cleared tutorial → ED 0 + ResetEXP
+      resultData: not => {
+        if (!not.m_bIsWin) not = { ...not, m_iProtectedSmallCrystal: 0 };
+        const idd = not.m_iDungeonID + not.m_cDifficulty;
+        if (isTutorialDungeon(idd) && u.unit?.dungeonClear.has(idd)) {
+          not = { ...not, m_vecDungeonUnitInfo: not.m_vecDungeonUnitInfo.map(x => x.m_UnitUID !== u.charUid ? x : {
+            ...x, m_nED: 0, m_nEXP: 0, m_nClearBonusEXP: 0, m_nRankBonusEXP: 0, m_nPartyBonusEXP: 0, m_nMvpBonusEXP: 0, m_nGameBangBonusEXP: 0,
+            m_nPremiumBonusEXP: 0, m_nEventEXP: 0, m_nChannelBonusEXP: 0,
+          }) };
+        }
+        u.send(EV.EGS_END_GAME_DUNGEON_RESULT_DATA_NOT, not);
+      },
+      updateDungeonUnitInfo: info => this.onUpdateDungeonUnitInfo(u, info),
+      // ERM_RESULT_ALL_UNIT_SUCCESS_NOT (L2771): ERM_NEXT_RETURN_TO_FIELD_NOT, then EGS_RESULT_ALL_UNIT_SUCCESS_NOT
+      resultAllUnitSuccess: not => {
+        this.rooms.get(not.m_kReturnToFieldInfo.m_iRoomUID)?.nextReturnToField(u.charUid);
+        u.send(EV.EGS_RESULT_ALL_UNIT_SUCCESS_NOT, not);
+      },
+      returnedToField: () => this.afterRoomLeft(u),
+      clearTempInventory: () => { if (u.state === GS.ROOM) this.clearTempInventory(u); },
     };
   }
 
@@ -1065,6 +1150,7 @@ export class GameServer {
 
   /** ERM_LEAVE_ROOM_ACK success: SetRoomUID(0), SetDungeonGameInfo(0,0,0), I_TO_FIELD_MAP (no trade / party in v1) */
   private afterRoomLeft(u: GSUser) {
+    this.writeUnitInfoToDB(u);
     this.relay?.unbind(u.charUid);
     u.roomUid = 0n;
     u.dungeonGame = { id: 0, difficulty: 0, mode: 0 };
@@ -1076,9 +1162,370 @@ export class GameServer {
    * S_ROOM (the original sends ERM_LEAVE_ROOM_REQ and its ACK handler does not reach the client in these states).
    */
   private leaveRoomSilently(u: GSUser, reason: number) {
+    if (u.countdownRoomUid !== 0n) { // U14: leave the counting room
+      this.rooms.get(u.countdownRoomUid)?.leave(u.charUid, reason);
+      u.countdownRoomUid = 0n;
+      u.dungeonGame = { id: 0, difficulty: 0, mode: 0 };
+    }
     if (u.roomUid === 0n) return;
     this.myRoom(u)?.leave(u.charUid, reason);
     this.afterRoomLeft(u);
+  }
+
+  // ---- milestone 2: normal dungeon solo play (doc 14) -------------------------------------------
+
+  private templ = (id: number) => this.gd.items.get(id);
+
+  /** KUserSpiritManager::CheckingSpirit (UserSpiritManager.cpp L55) */
+  checkingSpirit(u: GSUser, idAndDif: number): boolean {
+    if (idAndDif === 0) return false;
+    if (isTutorialDungeon(idAndDif - idAndDif % 10) || isEventDungeon(idAndDif, id => this.gd.dungeon.isEventFlagged(id)) || this.gd.dungeon.dungeonType(idAndDif) === DT.HENIR) return true;
+    return (u.unit?.spirit ?? 0) > 0;
+  }
+
+  /** KUserSpiritManager::DecreaseSpirit (L148) + CalculateDecreaseSpirit (L102); always "true" */
+  private decreaseSpirit(u: GSUser, idAndDif: number, userCount: number, npcCount: number) {
+    const unit = u.unit!;
+    if (idAndDif === 0 || isTutorialDungeon(idAndDif - idAndDif % 10) || isEventDungeon(idAndDif, id => this.gd.dungeon.isEventFlagged(id))) return;
+    if (this.gd.dungeon.dungeonType(idAndDif) === DT.HENIR || npcCount <= 0) return;
+    let d = (42 - 2 * userCount) / npcCount;
+    if (d > 0 && d < 1) d = 1; else if (d < 0 && d > -1) d = -1;
+    unit.spirit -= Math.trunc(d);
+    if (unit.spirit <= 0) { unit.spirit = 0; unit.spiritUpdated = true; }
+    if (unit.spirit > this.gd.spiritMax) unit.spirit = this.gd.spiritMax;
+  }
+
+  /** KUserExp::AddExp (GSUserFunction.cpp L7977): negative rejected; at most the total EXP of the level limit */
+  private addExp(u: GSUser, n: number) {
+    const unit = u.unit;
+    if (!unit || n < 0) return;
+    unit.exp = Math.min(unit.exp + n, this.gd.requireTotalExp(this.gd.sysVal.limitsLevel));
+  }
+
+  /** GetUnitInfo: refresh the kept KUnitInfo */
+  private unitInfo(u: GSUser): KUnitInfo {
+    const unit = u.unit!;
+    const i = unit.info;
+    i.m_iED = unit.ed; i.m_ucLevel = unit.level; i.m_iEXP = unit.exp; i.m_kStat = { ...unit.stat };
+    i.m_nNowBaseLevelEXP = this.gd.requireTotalExp(unit.level); i.m_nNextBaseLevelEXP = this.gd.requireTotalExp(unit.level + 1);
+    i.m_iSpirit = unit.spirit; i.m_iSpiritMax = this.gd.spiritMax;
+    i.m_mapDungeonClear = unit.dungeonClearInfo; i.m_mapDungeonPlay = unit.dungeonPlay;
+    i.m_mapEquippedItem = unit.inventory.equippedMap();
+    return i;
+  }
+
+  private sendUpdateUnitInfo(u: GSUser, gameEnd = false, obtained = new Map<number, number>()) {
+    const not: KEGS_UPDATE_UNIT_INFO_NOT = { m_kUnitInfo: this.unitInfo(u), m_vecKInventorySlotInfo: [], m_mapItemObtained: obtained, m_bGameEnd: gameEnd };
+    u.send(EV.EGS_UPDATE_UNIT_INFO_NOT, not);
+  }
+
+  /** KGSUser::CheckCharLevelUp (L4202; doc 14 §2.4 / M2-2) */
+  private checkCharLevelUp(u: GSUser) {
+    const unit = u.unit;
+    if (!unit) return;
+    const lv = this.gd.checkLevelUp(unit.level, unit.exp);
+    if (lv <= unit.level) return;
+    const st = this.gd.unitStat(unit.unitClass, lv);
+    if (st.hp <= 0) { u.s.log.warn(`no stat for class ${unit.unitClass} level ${lv}`); return; }
+    const old = this.gd.unitStat(unit.unitClass, unit.level);
+    const s = unit.stat;
+    // M2-2: DB bonus (stat − table of the old level) + table of the new level
+    unit.stat = {
+      m_iBaseHP: s.m_iBaseHP - old.hp + st.hp, m_iAtkPhysic: s.m_iAtkPhysic - old.atkP + st.atkP, m_iAtkMagic: s.m_iAtkMagic - old.atkM + st.atkM,
+      m_iDefPhysic: s.m_iDefPhysic - old.defP + st.defP, m_iDefMagic: s.m_iDefMagic - old.defM + st.defM,
+    };
+    unit.info.m_iSPoint += this.gd.initSkillPoint(lv) - this.gd.initSkillPoint(unit.level); // AddSPointEveryPage
+    u.s.log.info(`level up ${unit.level} → ${lv}`);
+    unit.level = lv;
+    this.sendUpdateUnitInfo(u);
+    const room = this.myRoom(u);
+    if (room) room.charLevelUp(this.roomUserInfo(u, unit), { ...unit.stat });
+    else u.send(EV.EGS_CHAR_LEVEL_UP_NOT, make<KEGS_CHAR_LEVEL_UP_NOT>('KEGS_CHAR_LEVEL_UP_NOT', { m_iUnitUID: unit.uid, m_ucLevel: lv, m_kBaseStat: { ...unit.stat } }));
+    this.writeUnitInfoToDB(u);
+  }
+
+  /** WriteUnitInfoToDB: EXP / ED change values, level, spirit, changed item endurance / quantity */
+  writeUnitInfoToDB(u: GSUser) {
+    const unit = u.unit;
+    if (!unit) return;
+    const sv = unit.saved;
+    try {
+      if (unit.exp !== sv.exp || unit.ed !== sv.ed || unit.level !== sv.level || unit.spirit !== sv.spirit) {
+        this.game.P_GUnit_UPD_UI(Number(unit.uid), { expDelta: unit.exp - sv.exp, edDelta: unit.ed - sv.ed, level: unit.level, spirit: unit.spirit, spiritUpdated: unit.spiritUpdated });
+        unit.saved = { exp: unit.exp, ed: unit.ed, level: unit.level, spirit: unit.spirit };
+      }
+      if (u.dirtyItems.size > 0) {
+        const rows: { uid: bigint; quantity: number; endurance: number }[] = [];
+        for (const uid of u.dirtyItems) {
+          const it = unit.inventory.items.get(uid);
+          if (it) rows.push({ uid, quantity: it.m_kItemInfo.m_iQuantity, endurance: it.m_kItemInfo.m_sEndurance });
+        }
+        this.game.updateItemStates(Number(unit.uid), rows);
+        u.dirtyItems.clear();
+      }
+    } catch (e) { u.s.log.error('WriteUnitInfoToDB:', e); }
+  }
+
+  /** ERM_NPC_UNIT_DIE_NOT (GSUserRoomCommon.cpp L1568; doc 14 §2.4) */
+  private onNpcDieNot(u: GSUser, n: RoomNpcDieNot) {
+    if (!u.verify(GS.ROOM)) return;
+    if (n.noDrop) return u.send(EV.EGS_NPC_UNIT_DIE_NOT, n.not);
+    const mine = n.not.m_EXPList.get(u.charUid);
+    u.send(EV.EGS_NPC_UNIT_DIE_NOT, n.not);
+    if (mine) {
+      this.addExp(u, mine.m_iEXP + mine.m_iPartyEXP + mine.m_iSocketOptEXP);
+      this.checkCharLevelUp(u);
+    }
+    const unit = u.unit;
+    if (!unit) return;
+    if (n.subStageExpNpcNum > 0 && n.decreaseEndurance) {
+      // KInventory::DecreaseEquippedItemEnduranceInDungeon (doc 14 §5.4)
+      const r = unit.inventory.decreaseEquippedEndurance(this.templ, t => {
+        const max = t.enduranceDamageMax, min = t.enduranceDamageMin;
+        if (max < 0 || min < 0 || max < min) return null;
+        let d = this.rng.rand() % (max - min + 1) + min;
+        if (n.subStageExpNpcNum > 0) d = Math.trunc(d / n.subStageExpNpcNum);
+        if (n.userCount > 0) d = Math.trunc(d / n.userCount);
+        return Math.max(1, d);
+      });
+      if (r.updates.length > 0) {
+        for (const x of r.updates) u.dirtyItems.add(x.m_iItemUID);
+        u.send(EV.EGS_DECREASE_ENDURANCE_NOT, { m_vecEnduranceUpdate: r.updates });
+        if (r.zero.length > 0) this.myRoom(u)?.zeroEnduranceItem(this.roomUserInfo(u, unit), r.zero);
+      }
+    }
+    if (n.decreaseEndurance) {
+      this.decreaseSpirit(u, n.dungeonIdAndDif, n.userCount, n.subStageExpNpcNum);
+      u.send(EV.EGS_DECREASE_SPIRIT_NOT, { m_iSpirit: unit.spirit, m_iHonorPoint: 0 });
+    }
+  }
+
+  /**
+   * PrepareInsert + DBE_INSERT_ITEM + InsertItem. Returns undefined when nothing could be placed, else the changed
+   * slots (stacked + new) and the received item ids.
+   */
+  private insertRewards(u: GSUser, reward: Map<number, KItemInfo>): { slots: KInventoryItemInfo[]; ids: number[] } | undefined {
+    const unit = u.unit!;
+    const inv = unit.inventory;
+    const p = inv.prepareInsert(reward, this.templ);
+    if (p.received.size === 0) return undefined;
+    const slots = [...p.updated];
+    for (const it of p.updated) u.dirtyItems.add(it.m_iItemUID);
+    for (const info of p.newItems) {
+      const cat = suitableCategory(this.templ(info.m_iItemID));
+      const slot = inv.slotsOf(cat).indexOf(0n);
+      if (slot < 0) continue;
+      const uid = this.game.insertItem(Number(unit.uid), {
+        itemId: info.m_iItemID, usage: info.m_cUsageType, quantity: info.m_iQuantity, endurance: info.m_sEndurance, period: info.m_sPeriod,
+        enchant: info.m_cEnchantLevel, seal: info.m_ucSealData, category: cat, slotId: slot,
+      });
+      const placed = inv.insertItem(uid, info, this.templ);
+      if (placed) slots.push(placed);
+      else u.s.log.error(`InsertItem failed for item ${info.m_iItemID} (uid ${uid})`);
+    }
+    this.writeUnitInfoToDB(u);
+    return { slots, ids: [...p.received.keys()] };
+  }
+
+  /** ERM_GET_ITEM_INSERT_TO_INVENTORY_NOT (GSUserRoomCommon.cpp L2134 → EGB_TIME_ENCHANT_EVENT_DROP_NOT L3573) */
+  private onInsertDropItem(u: GSUser, itemId: number) {
+    const unit = u.unit;
+    const t = this.templ(itemId);
+    if (!unit || !t) return;
+    // RandomEnchant: non-fashion weapon / armour on hand, body, leg, hand, foot
+    const enchant = !t.fashion && (t.type === IT.WEAPON || t.type === IT.DEFENCE) && [2, 8, 9, 10, 11].includes(t.eqipPosition) ? this.gd.drops.drawRandomEnchant(this.rng) : 0;
+    // ItemSealProcess: period 0, MaxSealCount > 0, ELITE / UNIQUE, weapon / armour / accessory → SealData 100
+    const seal = t.maxSealCount > 0 && (t.grade === IG.ELITE || t.grade === IG.UNIQUE) && (t.type === IT.WEAPON || t.type === IT.DEFENCE || t.type === IT.ACCESSORY) ? 100 : 0;
+    const info = newItemInfo({ m_iItemID: itemId, m_cUsageType: t.periodType, m_iQuantity: 1, m_sEndurance: t.periodType === PT.ENDURANCE ? t.endurance : 0, m_cEnchantLevel: enchant, m_ucSealData: seal });
+    const r = this.insertRewards(u, new Map([[itemId, info]]));
+    if (!r) { this.addTempInventoryItem(u, itemId, seal, enchant); return; }
+    this.myRoom(u)?.getItemComplete(u.charUid, r.ids);
+    u.send(EV.EGS_GET_ITEM_REALTIME_NOT, { m_vecKInventorySlotInfo: r.slots });
+  }
+
+  /** KGSUser::AddTempInventoryItem (GSUserFunction.cpp L10748; doc 14 §5.7) */
+  private addTempInventoryItem(u: GSUser, itemId: number, seal: number, enchant: number) {
+    const t = this.templ(itemId);
+    if (!t) return;
+    let it: KTempInventoryItemInfo | undefined;
+    if (t.periodType === PT.QUANTITY) it = [...u.tempInv.items.values()].find(x => x.m_iItemID === itemId && x.m_iQuantity < t.quantity);
+    if (it) it.m_iQuantity++;
+    else {
+      it = { m_iTempItemUID: u.tempInv.seq++, m_iItemID: itemId, m_iQuantity: 1, m_ucSealData: t.periodType === PT.QUANTITY ? 0 : seal, m_cEnchantLevel: enchant };
+      u.tempInv.items.set(it.m_iTempItemUID, it);
+    }
+    u.send(EV.EGS_GET_ITEM_TEMP_INVENTORY_NOT, { m_kTempInvenItem: { ...it } });
+  }
+
+  /** ClearTempInventory: only when not empty, then EGS_CLEAR_TEMP_INVENTORY_NOT */
+  private clearTempInventory(u: GSUser) {
+    if (u.tempInv.items.size === 0) return;
+    u.tempInv.items.clear();
+    u.send(EV.EGS_CLEAR_TEMP_INVENTORY_NOT);
+  }
+
+  /** EGS_GET_TEMP_ITEM_REQ (GSUserRoomCommon.cpp L2256) */
+  private onGetTempItem(u: GSUser, req: KEGS_GET_TEMP_ITEM_REQ) {
+    if (!u.verifyRepeat(EV.EGS_GET_TEMP_ITEM_REQ, EV.EGS_GET_TEMP_ITEM_ACK, GS.FIELD_MAP, GS.ROOM)) return;
+    const ack = (a: Partial<KEGS_GET_TEMP_ITEM_ACK>) => u.send(EV.EGS_GET_TEMP_ITEM_ACK, { m_iOK: ERR.NET_OK, m_iItemID: 0, m_iTempItemUID: req.m_iTempItemUID, m_vecInventorySlotInfo: [], ...a });
+    const it = u.tempInv.items.get(req.m_iTempItemUID);
+    const t = it ? this.templ(it.m_iItemID) : undefined;
+    if (!u.unit || !it || !t) return ack({ m_iOK: ERR.ERR_ITEM_11 });
+    const info = newItemInfo({
+      m_iItemID: it.m_iItemID, m_cUsageType: t.periodType, m_iQuantity: it.m_iQuantity, m_sEndurance: t.periodType === PT.ENDURANCE ? t.endurance : 0,
+      m_ucSealData: t.periodType === PT.QUANTITY ? 0 : it.m_ucSealData, m_cEnchantLevel: it.m_cEnchantLevel,
+    });
+    const r = this.insertRewards(u, new Map([[it.m_iItemID, info]]));
+    if (!r) return ack({ m_iOK: ERR.ERR_ITEM_12 });
+    u.tempInv.items.delete(req.m_iTempItemUID);
+    this.myRoom(u)?.getItemComplete(u.charUid, r.ids);
+    ack({ m_iItemID: it.m_iItemID, m_vecInventorySlotInfo: r.slots });
+  }
+
+  /** ERM_UPDATE_DUNGEON_UNIT_INFO_NOT (GSUserDungeon.cpp L466; doc 14 §4.3 / §7.4) */
+  private onUpdateDungeonUnitInfo(u: GSUser, info: UpdateDungeonUnitInfo) {
+    const unit = u.unit;
+    if (!unit) return;
+    const id = info.dungeonIdAndDif;
+    let { exp, ed } = info;
+    if (isTutorialDungeon(id) && unit.dungeonClear.has(id)) { exp = 0; ed = 0; }
+    unit.ed = Math.max(0, unit.ed + ed); // M2-7
+    this.addExp(u, exp);
+    this.checkCharLevelUp(u);
+    const play = unit.dungeonPlay.get(id) ?? { m_iDungeonID: id, m_iPlayTimes: 0, m_iClearTimes: 0, m_bNew: true };
+    if (info.clear) play.m_iClearTimes++;
+    unit.dungeonPlay.set(id, play);
+    try { this.game.setDungeonPlay(Number(unit.uid), id, play.m_iPlayTimes, play.m_iClearTimes); } catch (e) { u.s.log.error('setDungeonPlay:', e); }
+    if (info.clear) this.registerDungeonClear(u, id, info.maxScore, info.maxTotalRank);
+    if (info.leaveEnduranceDamage > 0) {
+      const r = unit.inventory.decreaseEquippedEndurance(this.templ, () => info.leaveEnduranceDamage);
+      if (r.updates.length > 0) {
+        for (const x of r.updates) u.dirtyItems.add(x.m_iItemUID);
+        u.send(EV.EGS_DECREASE_ENDURANCE_NOT, { m_vecEnduranceUpdate: r.updates });
+      }
+    }
+    this.sendUpdateUnitInfo(u, true, info.getItems);
+    this.writeUnitInfoToDB(u);
+  }
+
+  /** m_mapDungeonClear update (doc 14 §4.3 step 4, M2-6) */
+  private registerDungeonClear(u: GSUser, id: number, score: number, rank: number) {
+    const unit = u.unit!;
+    const map = unit.dungeonClearInfo;
+    const now = nowSec();
+    const put = (d: number) => {
+      map.set(d, { m_iDungeonID: d, m_iMaxScore: score, m_cMaxTotalRank: rank, m_wstrClearTime: fmtLocal(now), m_bNew: true });
+      unit.dungeonClear.add(d);
+      try { this.game.setDungeonClear(Number(unit.uid), d, score, rank, now); } catch (e) { u.s.log.error('setDungeonClear:', e); }
+    };
+    const cur = map.get(id);
+    if (cur) {
+      if (score <= cur.m_iMaxScore && rank <= cur.m_cMaxTotalRank) return;
+      cur.m_iMaxScore = Math.max(cur.m_iMaxScore, score);
+      cur.m_cMaxTotalRank = Math.max(cur.m_cMaxTotalRank, rank);
+      try { this.game.setDungeonClear(Number(unit.uid), id, cur.m_iMaxScore, cur.m_cMaxTotalRank, now); } catch (e) { u.s.log.error('setDungeonClear:', e); }
+      return;
+    }
+    if (isTutorialDungeon(id)) return put(id);
+    const baseId = id - id % 10;
+    const req = this.gd.dungeon.requireDungeonID(baseId);
+    if (req > 0 && !unit.dungeonClear.has(req)) return;
+    // EXPERT → HARD → NORMAL (switch fall-through), only the missing ones
+    for (let d = id % 10; d >= 0; d--) if (!map.has(baseId + d)) put(baseId + d);
+  }
+
+  /** CheckForDungeonGameStart (GSUserFunction.cpp L6219; doc 14 §1.3, §7.5) — the parts that exist in v1 */
+  private checkForDungeonGameStart(u: GSUser, mode: number, id: number, dif: number): number {
+    const idd = id + dif;
+    if (!this.checkingSpirit(u, idd)) return ERR.ERR_ROOM_27;
+    const di = this.gd.dungeon.data.get(idd);
+    if (di?.switchingWithEventInfo) return ERR.ERR_PARTY_22; // IsEnableDungeon: no running events in v1
+    // CheckRequiredItemToEnterDungeonRoom
+    const popup = (item: number, qty: number) => {
+      u.send(EV.EGS_ERROR_POPUP_NOT, { m_iOK: ERR.ERR_DUNGEON_REQUIRE_ITEM_00, m_iErrorData1: item, m_iErrorData2: qty, m_bPartyMember: false });
+      return ERR.ERR_DUNGEON_REQUIRE_ITEM_00;
+    };
+    if (idd <= 0 || mode < DM.INVALID || mode > DM.SECRET_HELL) return popup(0, 0);
+    if (di && di.requireItemID > 0) {
+      const qty = di.requireItemCount > 0 ? di.requireItemCount : 1;
+      if ((u.unit?.inventory.countItem(di.requireItemID) ?? 0) < qty) return popup(di.requireItemID, qty);
+      u.requiredItem = { id: di.requireItemID, qty: di.requireItemCount };
+    }
+    return ERR.NET_OK;
+  }
+
+  /** EGS_QUICK_START_DUNGEON_GAME_REQ (GSUserNewParty.cpp L930; doc 14 §1) */
+  private onQuickStartDungeon(u: GSUser, req: KEGS_QUICK_START_DUNGEON_GAME_REQ) {
+    if (!u.verifyRepeat(EV.EGS_QUICK_START_DUNGEON_GAME_REQ, EV.EGS_QUICK_START_DUNGEON_GAME_ACK, GS.FIELD_MAP, GS.ROOM)) return;
+    const unit = u.unit;
+    const ack = (iOK: number, fail = true) => u.send(EV.EGS_QUICK_START_DUNGEON_GAME_ACK, make<KEGS_QUICK_START_DUNGEON_GAME_ACK>('KEGS_QUICK_START_DUNGEON_GAME_ACK', {
+      m_iOK: iOK, m_iFailUnitUID: fail ? u.charUid : 0n, m_wstrFailUserNickName: fail ? (unit?.nick ?? '') : '',
+    }));
+    if (!unit) return ack(ERR.ERR_ROOM_30);
+    u.requiredItem = { id: 0, qty: 0 };
+    const iOK = this.checkForDungeonGameStart(u, req.m_cDungeonMode, req.m_iDungeonID, req.m_DifficultyLevel);
+    if (iOK !== ERR.NET_OK) return ack(iOK);
+    if (u.roomUid !== 0n || u.countdownRoomUid !== 0n) return ack(ERR.ERR_BATTLEFIELD_08); // only from the village in v1
+    // DungeonGameStart_SingleOpenDungeonRoom (L1256)
+    const idd = req.m_iDungeonID + req.m_DifficultyLevel;
+    const limit = this.gd.dungeon.playTimeLimit(idd);
+    const ri = make<KRoomInfo>('KRoomInfo', {
+      ...defaultRoomInfo(), m_RoomType: RT.DUNGEON, m_uiRoomListID: 0, m_RoomName: '혼자 하는 던전', m_bPublic: false, m_cDungeonMode: req.m_cDungeonMode,
+      m_iDungeonID: req.m_iDungeonID, m_DifficultyLevel: req.m_DifficultyLevel, m_cGetItemType: req.m_cGetItemType,
+      m_fPlayTime: limit > 0 ? limit : DUNGEON_DEFAULT_LIMIT_PLAY_TIME, m_bStartedByAutoParty: false,
+    });
+    u.dungeonGame = { id: req.m_iDungeonID, difficulty: req.m_DifficultyLevel, mode: req.m_cDungeonMode };
+    const room = this.rooms.createDungeonRoom();
+    const r = room.singleOpen(ri, this.roomUserInfo(u, unit), this.roomLink(u), unit.exp, unit.ed);
+    if (r !== ERR.NET_OK) {
+      this.rooms.rooms.delete(room.uid);
+      u.dungeonGame = { id: 0, difficulty: 0, mode: 0 };
+      return ack(r, false);
+    }
+    u.countdownRoomUid = room.uid; // U14
+    ack(ERR.NET_OK, false);
+    u.s.log.info(`single dungeon room ${room.uid} opened: dungeon ${idd} unit ${unit.uid}`);
+  }
+
+  /** ERM_PARTY_OPEN_DUNGEON_ROOM_NOT (GSUserNewParty.cpp L1193) */
+  private onPartyOpenDungeonRoom(u: GSUser, not: KEGS_PARTY_GAME_START_NOT) {
+    u.countdownRoomUid = 0n;
+    if (!u.verify(GS.FIELD_MAP, GS.ROOM)) return;
+    const unit = u.unit!;
+    u.roomUid = not.m_RoomInfo.m_RoomUID;
+    u.dungeonGame = { id: not.m_RoomInfo.m_iDungeonID, difficulty: not.m_RoomInfo.m_DifficultyLevel, mode: not.m_RoomInfo.m_cDungeonMode };
+    if (u.state === GS.FIELD_MAP) { u.state = GS.ROOM; this.leaveField(u, LEAVE_FIELD_REASON.LEAVE_NOT); }
+    const idd = u.dungeonGame.id + u.dungeonGame.difficulty;
+    const play = unit.dungeonPlay.get(idd) ?? { m_iDungeonID: idd, m_iPlayTimes: 0, m_iClearTimes: 0, m_bNew: true };
+    play.m_iPlayTimes++;
+    unit.dungeonPlay.set(idd, play);
+    try { this.game.setDungeonPlay(Number(unit.uid), idd, play.m_iPlayTimes, play.m_iClearTimes); } catch (e) { u.s.log.error('setDungeonPlay:', e); }
+    // DeleteRequiredItemToEnterDungeonRoom
+    const inv: KInventoryItemInfo[] = [];
+    if (u.requiredItem.id > 0) {
+      const qty = u.requiredItem.qty;
+      if (qty <= 0) {
+        if (unit.inventory.countItem(u.requiredItem.id) <= 0) u.s.log.warn(`required item ${u.requiredItem.id} missing (reserve kick)`);
+      } else {
+        const r = unit.inventory.deleteItemQuantity(u.requiredItem.id, qty);
+        if (!r) u.s.log.warn(`required item ${u.requiredItem.id} ×${qty} missing (reserve kick)`);
+        else {
+          try { this.game.deleteOrUpdateQuantity(Number(unit.uid), r.map(x => ({ uid: x.uid, quantity: x.quantity }))); } catch (e) { u.s.log.error('delete required item:', e); }
+          inv.push(...r.map(x => x.info));
+        }
+      }
+      u.requiredItem = { id: 0, qty: 0 };
+    }
+    u.send(EV.EGS_PARTY_GAME_START_NOT, { ...not, m_vecInventorySlotInfo: inv });
+    this.clearTempInventory(u);
+  }
+
+  /** the room of a unit in S_ROOM for the forwarded room REQs without a repeat filter */
+  private roomOf(u: GSUser, ackId: number): DungeonRoom | undefined {
+    if (!u.verify(GS.ROOM) || u.roomUid === 0n) return undefined;
+    const room = this.myRoom(u);
+    if (!room) u.sendAckOK(ackId, ERR.ERR_ROOM_09);
+    return room;
   }
 
   // ---- misc -----------------------------------------------------------------------------------

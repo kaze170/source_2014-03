@@ -179,7 +179,7 @@
 - **DB 用的值**：`kUpdateUnitInfo.m_iEXP = SumEXP − (EXP + 隊伍)`（只算加成部分，因為 NPC EXP 已經即時加過了）；`m_iED = m_nED − 累計 ED`（只算加成部分）。
 - 獲得的道具：`GetItemList` → `m_mapGetItem`（只用來顯示；道具早已在拾取時放入背包）。
 - 通關時：`CheckDungeonClearPaymentItem`（`PaymentItemTable.lua`）→ `m_mapResultItem`。TW 版實際有效的只有 3 筆「持有任務 10146／10156／10165 才給」與 1 筆防禦地城的，v1 沒有任務也沒有防禦地城 → **永遠是空的**，所以 §4.3 第 5 步不會發生、`vecInv` 為空。
-- 其他細節（ResultProcess.cpp L724）：每人 Damaged = DamageCount、`Kill = max(1, 擊殺數)`；`MaxScore = TotalScore`；rank 輸入 `TotalGivenDamage`、`TotalAttackedDamage`、`TotalRecoveryHP`、`UsingKindOfSkill`、`BaseHP = m_kGameStat.m_iBaseHP`；一般地城 `WEIGHT_BY_DUNGEONID = 1`；rankBonus = min(Σ, 0.15)；滿等（`level ≥ LimitsLevel`）的 `ResetEXP` 清掉 EXP、Clear、Rank、Party、MVP、GB、Premium、Event、Channel 各項。
+- 其他細節（ResultProcess.cpp L724）：每人 Damaged = DamageCount、`Kill = max(1, 擊殺數)`；`MaxScore = TotalScore`；rank 輸入 `TotalGivenDamage`、`TotalAttackedDamage`、`TotalRecoveryHP`、`UsingKindOfSkill`、`BaseHP = m_kGameStat.m_iBaseHP`；`WEIGHT_BY_DUNGEONID` 依 §7.1 的清單（不在清單內為 1）；rankBonus = min(Σ, 0.15)；滿等（`level ≥ LimitsLevel`）的 `ResetEXP` 清掉 EXP、Clear、Rank、Party、MVP、GB、Premium、Event、Channel 各項。
 
 ### 4.3 GS：`ERM_UPDATE_DUNGEON_UNIT_INFO_NOT`（GSUserDungeon.cpp L466）
 

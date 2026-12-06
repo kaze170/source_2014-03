@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS GQuestsComplete(unit_uid INTEGER, quest_id INTEGER, c
 CREATE TABLE IF NOT EXISTS GTitle     (unit_uid INTEGER, title_id INTEGER, end_date INTEGER, equipped INTEGER DEFAULT 0, PRIMARY KEY(unit_uid, title_id));
 CREATE TABLE IF NOT EXISTS GTitleMission(unit_uid INTEGER, mission_id INTEGER, s0 INTEGER, s1 INTEGER, s2 INTEGER, s3 INTEGER, s4 INTEGER, PRIMARY KEY(unit_uid, mission_id));
 CREATE TABLE IF NOT EXISTS GDungeonClear(unit_uid INTEGER, dungeon_id INTEGER, max_score INTEGER, max_rank INTEGER, clear_time INTEGER, PRIMARY KEY(unit_uid, dungeon_id));
+CREATE TABLE IF NOT EXISTS GDungeonPlay(unit_uid INTEGER, dungeon_id INTEGER, play_times INTEGER NOT NULL DEFAULT 0, clear_times INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(unit_uid, dungeon_id));
 CREATE TABLE IF NOT EXISTS GTCClear   (unit_uid INTEGER, tc_id INTEGER, clear_time INTEGER, PRIMARY KEY(unit_uid, tc_id));
 CREATE TABLE IF NOT EXISTS GInventorySize(unit_uid INTEGER, category INTEGER, slots INTEGER, PRIMARY KEY(unit_uid, category));
 CREATE TABLE IF NOT EXISTS GItem (
@@ -304,6 +305,43 @@ export class GameDB {
 
   updateLastPosition(unitUid: number, mapId: number, line: number, posValue: number) {
     this.db.query('UPDATE GUnit SET map_id = ?, last_touch_line = ?, last_pos_value = ? WHERE unit_uid = ?').run(mapId, line, posValue, unitUid);
+  }
+
+  // ---- milestone 2 (doc 14) ---------------------------------------------------------------------
+
+  /** P_GUnit_UPD_UI: EXP / ED change values (added, as the original), level, spirit */
+  P_GUnit_UPD_UI(unitUid: number, a: { expDelta: number; edDelta: number; level: number; spirit: number; spiritUpdated: boolean }) {
+    this.db.query('UPDATE GUnit SET exp = exp + ?, ed = MAX(0, ed + ?), level = ?, spirit = ?, spirit_updated = ? WHERE unit_uid = ?')
+      .run(a.expDelta, a.edDelta, a.level, a.spirit, a.spiritUpdated ? 1 : 0, unitUid);
+  }
+  /** item endurance / quantity changes (WriteUnitInfoToDB: DBE_UPDATE_ITEM_ENDURANCE / QUANTITY) */
+  updateItemStates(unitUid: number, items: { uid: bigint; quantity: number; endurance: number }[]) {
+    const q = this.db.query('UPDATE GItem SET quantity = ?, endurance = ? WHERE item_uid = ? AND unit_uid = ?');
+    this.db.transaction(() => { for (const it of items) q.run(it.quantity, it.endurance, Number(it.uid), unitUid); })();
+  }
+  /** DBE_INSERT_ITEM_REQ: returns the new item UID */
+  insertItem(unitUid: number, it: { itemId: number; usage: number; quantity: number; endurance: number; period: number; enchant: number; seal: number; category: number; slotId: number }): bigint {
+    const r = this.db.query(`INSERT INTO GItem (unit_uid, item_id, usage_type, quantity, endurance, period, enchant, seal, slot_category, slot_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(unitUid, it.itemId, it.usage, it.quantity, it.endurance, it.period, it.enchant, it.seal, it.category, it.slotId);
+    return BigInt(r.lastInsertRowid);
+  }
+  /** delete (quantity 0) or set the quantity of items (DeleteRequiredItemToEnterDungeonRoom) */
+  deleteOrUpdateQuantity(unitUid: number, items: { uid: bigint; quantity: number }[]) {
+    const del = this.db.query('UPDATE GItem SET deleted = 1 WHERE item_uid = ? AND unit_uid = ?');
+    const upd = this.db.query('UPDATE GItem SET quantity = ? WHERE item_uid = ? AND unit_uid = ?');
+    this.db.transaction(() => { for (const it of items) it.quantity <= 0 ? del.run(Number(it.uid), unitUid) : upd.run(it.quantity, Number(it.uid), unitUid); })();
+  }
+  dungeonPlayList(unitUid: number) {
+    return this.db.query<{ dungeon_id: number; play_times: number; clear_times: number }, [number]>('SELECT dungeon_id, play_times, clear_times FROM GDungeonPlay WHERE unit_uid = ? ORDER BY dungeon_id').all(unitUid);
+  }
+  setDungeonPlay(unitUid: number, dungeonId: number, play: number, clear: number) {
+    this.db.query('INSERT INTO GDungeonPlay (unit_uid, dungeon_id, play_times, clear_times) VALUES (?, ?, ?, ?) ON CONFLICT(unit_uid, dungeon_id) DO UPDATE SET play_times = excluded.play_times, clear_times = excluded.clear_times')
+      .run(unitUid, dungeonId, play, clear);
+  }
+  /** GDungeonClear insert / update (max score and rank only grow; the caller decides) */
+  setDungeonClear(unitUid: number, dungeonId: number, maxScore: number, maxRank: number, clearTime: number) {
+    this.db.query('INSERT INTO GDungeonClear (unit_uid, dungeon_id, max_score, max_rank, clear_time) VALUES (?, ?, ?, ?, ?) ON CONFLICT(unit_uid, dungeon_id) DO UPDATE SET max_score = excluded.max_score, max_rank = excluded.max_rank')
+      .run(unitUid, dungeonId, maxScore, maxRank, clearTime);
   }
 }
 
