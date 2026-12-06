@@ -88,11 +88,15 @@ export interface ResultInput {
   /** accumulated NPC EXP / ED of this game (AddDungeonRewardEXP / AddDungeonRewardED) */
   rewardExp: number;
   rewardED: number;
+  /** party bonus EXP of the NPC deaths (doc 16 §3.2; 0 when alone) */
+  partyExp?: number;
+  /** this member is the MVP (doc 16 §3.4) */
+  mvp?: boolean;
 }
 
 export interface ResultOutput {
   combo: RankResult; tech: RankResult; damage: RankResult; time: RankResult; total: number;
-  exp: number; clearBonusExp: number; rankBonusExp: number; ed: number;
+  exp: number; clearBonusExp: number; rankBonusExp: number; partyBonusExp: number; mvpBonusExp: number; ed: number;
   /** what the GS still has to add (the NPC EXP / ED were added when they happened) */
   updateExp: number; updateED: number;
   clear: boolean;
@@ -104,8 +108,10 @@ export interface ResultOutput {
  */
 export function dungeonResult(x: ResultInput, a: { n: number; sec: number; w: number; fConst: number; isWin: boolean; limitsLevel: number }): ResultOutput {
   const F: RankResult = { rank: RANK.F, bonus: 0 };
-  const o: ResultOutput = { combo: F, tech: F, damage: F, time: F, total: RANK.F, exp: 0, clearBonusExp: 0, rankBonusExp: 0, ed: 0, updateExp: 0, updateED: 0, clear: false };
-  const base = x.rewardExp; // + party EXP (always 0 without parties)
+  const o: ResultOutput = { combo: F, tech: F, damage: F, time: F, total: RANK.F, exp: 0, clearBonusExp: 0, rankBonusExp: 0, partyBonusExp: 0, mvpBonusExp: 0, ed: 0, updateExp: 0, updateED: 0, clear: false };
+  const party = x.partyExp ?? 0;
+  const base = x.rewardExp + party; // NPC EXP + party EXP (both already given during the play)
+  o.partyBonusExp = party;
   if (x.die) {
     o.exp = x.rewardExp;
   } else {
@@ -120,9 +126,10 @@ export function dungeonResult(x: ResultInput, a: { n: number; sec: number; w: nu
     o.rankBonusExp = Math.trunc(Math.fround(base * Math.fround(rb)));
     o.ed = x.rewardED;
     o.clear = a.isWin;
+    if (x.mvp) o.mvpBonusExp = Math.trunc(Math.fround(base * 0.1)); // MVP: (EXP + party EXP) × 10 %
   }
-  if (x.level >= a.limitsLevel) { o.exp = 0; o.clearBonusExp = 0; o.rankBonusExp = 0; } // ResetEXP
-  o.updateExp = o.exp + o.clearBonusExp + o.rankBonusExp - (x.level >= a.limitsLevel ? 0 : base);
+  if (x.level >= a.limitsLevel) { o.exp = 0; o.clearBonusExp = 0; o.rankBonusExp = 0; o.partyBonusExp = 0; o.mvpBonusExp = 0; } // ResetEXP
+  o.updateExp = o.exp + o.partyBonusExp + o.clearBonusExp + o.rankBonusExp + o.mvpBonusExp - (x.level >= a.limitsLevel ? 0 : base);
   if (o.updateExp < 0) o.updateExp = 0;
   o.updateED = x.die ? 0 : o.ed - x.rewardED;
   return o;

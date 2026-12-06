@@ -115,6 +115,9 @@ export interface SelectedUnit {
   quests: UserQuestManager;
   /** m_iAPoint (quest reward m_iSP) */
   apoint: number;
+  // ---- milestone 4 (doc 16) ----
+  /** KUserGameOption::IsDenyParty: m_cDenyParty == KDenyOptions::DOS_ON (0) */
+  denyParty: boolean;
 }
 
 /** KUserDungeonManager::GetHenirRewardCountInfo (EGS_SELECT_UNIT_5_NOT / EGS_HENIR_REWARD_COUNT_NOT) */
@@ -378,6 +381,7 @@ export function selectUnit(ctx: SelectUnitContext, unitUid: bigint): SelectUnitR
       slotBEndText: kUnitInfo.m_UnitSkillData.m_wstrSkillSlotBEndDate, slotBState, notes: mapSkillNote,
     },
     quests, apoint: pvp.apoint,
+    denyParty: (ex.deny_opt ?? new Uint8Array([1, 1, 1, 1, 0, 0]))[2] === 0,
   };
 
   const not1 = make<KEGS_SELECT_UNIT_1_NOT>('KEGS_SELECT_UNIT_1_NOT', {

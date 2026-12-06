@@ -28,7 +28,10 @@ import type {
   KEGS_NEW_QUEST_REQ, KEGS_GIVE_UP_QUEST_REQ, KEGS_TALK_WITH_NPC_REQ, KEGS_QUEST_COMPLETE_REQ, KEGS_ALL_COMPLETED_QUEST_COMPLETE_REQ, KQuestAck,
   KEGS_GET_SKILL_REQ, KEGS_CHANGE_SKILL_SLOT_REQ, KEGS_RESET_SKILL_REQ, KEGS_RESET_SKILL_ACK, KEGS_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ,
   KEGS_CHANGE_MY_UNIT_INFO_NOT, KEGS_CHANGE_SKILL_INFO_IN_ROOM_NOT,
+  KEGS_INVITE_PARTY_REQ, KEGS_INVITE_PARTY_REPLY_NOT, KEGS_LEAVE_PARTY_REQ, KEGS_PARTY_CHANGE_READY_REQ, KEGS_PARTY_CHANGE_DUNGEON_REQ,
+  KEGS_PARTY_GAME_START_OPINION_CHECK_REPLY_NOT, KPartyUserInfo,
 } from '../proto/gen/types';
+import { PartyManager, PS, PT as PARTY_TYPE, RR, PARTY_MAX, type Party, type PartyGS, type PartyDungeonInfo } from './party';
 import type { QuestHost, CompletePlan } from './quest';
 import {
   getSkill, changeSkillSlot, planResetSkill, applyResetSkill, nextSkillPageED, expandSkillPage, decideSkillPage, activePage, unitSkillData,
@@ -39,7 +42,7 @@ import { GameDB, type UnitListRow } from '../db/game';
 import { GameData, defaultGameDataDir, isInitNormalJob } from '../data/gamedata';
 import { FieldManager } from './field';
 import { selectUnit, canEnterVillage, CGCT_SELECT_CHAR, henirRewardCount, unitTypeOf, type SelectedUnit } from './selectunit';
-import { RoomManager, RT, roomTypeOfUid, emptyRoomUserInfo, defaultRoomInfo, type DungeonRoom, type RoomLink, type RoomNpcDieNot, type UpdateDungeonUnitInfo } from './room';
+import { RoomManager, RT, RS, roomTypeOfUid, emptyRoomUserInfo, defaultRoomInfo, type DungeonRoom, type RoomLink, type RoomNpcDieNot, type UpdateDungeonUnitInfo } from './room';
 import { isSinglePlayDungeon, isTutorialDungeon, defaultRng, DT, type DungeonRng } from '../data/dungeon';
 import { isEventDungeon } from '../data/drop';
 import { IT, PT, IG, suitableCategory, newItemInfo } from './inventory';
@@ -78,6 +81,8 @@ const FIELD_SYNC_GAP_MS = 1500;
 const FIELD_MAX_USER = 3000;
 /** XSLDungeon.h DUNGEON_DEFAULT_LIMIT_PLAY_TIME */
 const DUNGEON_DEFAULT_LIMIT_PLAY_TIME = 19999;
+/** KPartyUserInfo::PARTY_USER_STATE (subset) */
+const PUS = { FIELD_MAP: 1, DUNGEON_PLAY: 7 } as const;
 /** CXSLDungeon::DUNGEON_MODE */
 const DM = { INVALID: 0, HENIR_PRACTICE: 1, HENIR_CHALLENGE: 2, SECRET_NORMAL: 3, SECRET_HELL: 4 } as const;
 
@@ -128,6 +133,12 @@ export class GSUser {
   dirtyItems = new Set<bigint>();
   /** Date.now() of the last EGS_PLAY_START_NOT (EGS_CHANGE_SKILL_SLOT_REQ: ERR_SKILL_28 within 3 s) */
   playStartAt = 0;
+  // ---- milestone 4 (doc 16) ----
+  /** m_kUserPartyManager: m_iPartyUID / m_iCandidatePartyUID */
+  partyUid = 0n;
+  candidatePartyUid = 0n;
+  /** EPM_SEND_UPDATE_PARTY_MEMBER_LIST_NOT: the party member UIDs (the field party set) */
+  partyMembers: bigint[] = [];
   /** KRepeatEventFilter: REQ ids waiting for their ACK */
   private pending = new Map<number, number>(); // ackId -> reqId
   constructor(readonly s: Session, readonly gs: GameServer) {}
@@ -181,6 +192,8 @@ export class GameServer {
   readonly rooms: RoomManager;
   /** rand() of the GS and the rooms (U13: tests inject a fixed sequence) */
   rng: DungeonRng = defaultRng;
+  /** in-process Center parties (doc 16) */
+  readonly parties: PartyManager;
 
   constructor(readonly cfg: Config, readonly gcfg: GameServerCfg, readonly accounts: AccountDB, readonly game: GameDB, readonly login: LoginUserList) {
     this.gd = loadGameData(cfg.server.gameDataDir || defaultGameDataDir());
@@ -199,6 +212,8 @@ export class GameServer {
       rng: { rand: () => this.rng.rand(), roulette: () => this.rng.roulette() },
       drops: this.gd.drops, itemTemplet: id => this.gd.items.get(id), quests: this.gd.quests,
     }, gcfg.serverUID);
+    this.parties = new PartyManager(this.partyGS(), gcfg.serverUID);
+    this.parties.relay = { ip: cfg.server.publicIP, port: gcfg.udpPort };
   }
 
   /** NCUDP relay (doc 10 §4.3, tests) */
@@ -226,9 +241,10 @@ export class GameServer {
     }
     await this.tr.start(cfg.server.bindIP, cfg.tr.port);
     this.rooms.start();
+    this.parties.start();
   }
 
-  stop() { this.srv?.close(); this.udp?.sock.close(); this.tr.stop(); this.rooms.stop(); for (const u of this.users) u.s.destroy('server stop'); }
+  stop() { this.srv?.close(); this.udp?.sock.close(); this.tr.stop(); this.rooms.stop(); this.parties.stop(); for (const u of this.users) u.s.destroy('server stop'); }
 
   private accept(s: Session) {
     const u = new GSUser(s, this);
@@ -325,6 +341,22 @@ export class GameServer {
         case EV.EGS_GET_NEXT_SKILL_PAGE_ED_REQ: return this.onGetNextSkillPageED(u);
         case EV.EGS_EXPAND_SKILL_PAGE_REQ: return this.onExpandSkillPage(u);
         case EV.EGS_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ: return this.onDecideSkillPage(u, decodeEvent<KEGS_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ>(ev));
+        // ---- milestone 4: party (doc 16) ----
+        case EV.EGS_INVITE_PARTY_REQ: return this.onInviteParty(u, decodeEvent<KEGS_INVITE_PARTY_REQ>(ev));
+        case EV.EGS_INVITE_PARTY_REPLY_NOT: return this.onInvitePartyReply(u, decodeEvent<KEGS_INVITE_PARTY_REPLY_NOT>(ev));
+        case EV.EGS_LEAVE_PARTY_REQ: return this.onLeaveParty(u, decodeEvent<KEGS_LEAVE_PARTY_REQ>(ev));
+        case EV.EGS_PARTY_CHANGE_READY_REQ: return this.onPartyChangeReady(u, decodeEvent<KEGS_PARTY_CHANGE_READY_REQ>(ev));
+        case EV.EGS_PARTY_CHANGE_DUNGEON_REQ: return this.onPartyChangeDungeon(u, decodeEvent<KEGS_PARTY_CHANGE_DUNGEON_REQ>(ev));
+        case EV.EGS_PARTY_GAME_START_OPINION_CHECK_REPLY_NOT: return this.onPartyOpinionReply(u, decodeEvent<KEGS_PARTY_GAME_START_OPINION_CHECK_REPLY_NOT>(ev));
+        case EV.EGS_PARTY_CHANGE_HOST_REQ: return this.onPartyOption(u, EV.EGS_PARTY_CHANGE_HOST_REQ, EV.EGS_PARTY_CHANGE_HOST_ACK, p => this.parties.changeHost(p, u.charUid, decodeEvent<bigint>(ev)));
+        case EV.EGS_PARTY_BAN_USER_REQ: {
+          const ban = decodeEvent<bigint>(ev);
+          return this.onPartyOption(u, EV.EGS_PARTY_BAN_USER_REQ, EV.EGS_PARTY_BAN_USER_ACK, p => ban === u.charUid ? ERR.ERR_ROOM_26 : this.parties.ban(p, u.charUid, ban));
+        }
+        case EV.EGS_PARTY_CHANGE_GET_ITEM_TYPE_REQ: return this.onPartyOption(u, EV.EGS_PARTY_CHANGE_GET_ITEM_TYPE_REQ, EV.EGS_PARTY_CHANGE_GET_ITEM_TYPE_ACK, p => this.parties.changeGetItemType(p, u.charUid, decodeEvent<number>(ev)));
+        case EV.EGS_PARTY_CHANGE_NUM_OF_PER_REQ: return this.onPartyOption(u, EV.EGS_PARTY_CHANGE_NUM_OF_PER_REQ, EV.EGS_PARTY_CHANGE_NUM_OF_PER_ACK, p => this.parties.changeNumOfPer(p, u.charUid, decodeEvent<number>(ev)));
+        case EV.EGS_PARTY_CHANGE_CHECK_MIN_LEVEL_REQ: return this.onPartyOption(u, EV.EGS_PARTY_CHANGE_CHECK_MIN_LEVEL_REQ, EV.EGS_PARTY_CHANGE_CHECK_MIN_LEVEL_ACK,
+          p => this.parties.changeCheckMinLevel(p, u.charUid, decodeEvent<boolean>(ev), idd => this.gd.dungeon.data.get(idd)?.minLevel ?? 0));
         default: s.log.warn(`unhandled event ${ev.id}`);
       }
     };
@@ -843,6 +875,7 @@ export class GameServer {
   private deselectUnit(u: GSUser, reason: number, roomReason: number = ERR.NOT_LEAVE_ROOM_REASON_01) {
     const unit = u.unit;
     if (!unit || u.charUid === 0n) return;
+    this.sendLeaveParty(u, ERR.NOT_LEAVE_PARTY_REASON_01); // SendLeaveParty (doc 16 §2.9)
     this.leaveRoomSilently(u, roomReason); // SendLeaveRoom (doc 11 §5)
     this.leaveField(u, reason);
     this.writeUnitInfoToDB(u); // WriteUnitInfoToDB( bFinal = true )
@@ -922,7 +955,7 @@ export class GameServer {
     unit.lastPos.m_ucLastTouchLineIndex = req.m_ucLastTouchLineIndex;
     unit.lastPos.m_usLastPosValue = req.m_usLastPosValue;
     u.fieldUid = fieldUid;
-    const r = field.join(fieldUid, info, u.limitOption, new Set(), new Set()); // no parties / friends in v1
+    const r = field.join(fieldUid, info, u.limitOption, new Set(u.partyMembers), new Set()); // no friends in v1
     if (r.iOK === ERR.NET_OK) {
       if (u.state !== GS.FIELD_MAP) u.state = GS.FIELD_MAP;
     } else {
@@ -932,13 +965,15 @@ export class GameServer {
     r.notify(); // ETR_CHANGE_USER_LIST_IN_SECTOR_NOT ×2 after the ACK
     // ERM_JOIN_FIELD_ACK (GSUserField L359): Handler_OnEnterTheVillage
     if (r.iOK === ERR.NET_OK) unit.quests.onEnterTheVillage(this.questHost(u));
+    // the party members see the new state / field (EPM_UPDATE_PARTY_USER_INFO_NOT with bChangeField)
+    if (r.iOK === ERR.NET_OK) this.updatePartyUserInfo(u, true);
   }
 
   /** KGSUser::GetFieldUserInfo (GSUserFunction L7762) */
   private fieldUserInfo(u: GSUser, unit: SelectedUnit): KFieldUserInfo {
     return make<KFieldUserInfo>('KFieldUserInfo', ({
       m_iUnitUID: unit.uid, m_wstrNickName: unit.nick, m_cUnitClass: unit.unitClass, m_ucLevel: unit.level, m_cRank: unit.rank,
-      m_vecEquippedItem: unit.inventory.equippedSimple(), m_iTitleID: unit.titleId, m_iPartyUID: 0n, m_wstrGuildName: '',
+      m_vecEquippedItem: unit.inventory.equippedSimple(), m_iTitleID: unit.titleId, m_iPartyUID: u.partyUid, m_wstrGuildName: '',
       m_iED: unit.ed, m_bInvisible: false, m_iRidingPetUID: 0n, m_usRidingPetID: 0, m_iLoverUnitUID: 0n, m_iExchangeCount: 0,
     }) satisfies Partial<KFieldUserInfo>);
   }
@@ -1184,6 +1219,8 @@ export class GameServer {
     if (ack.m_iOK === ERR.NET_OK) this.afterRoomLeft(u);
     u.send(EV.EGS_LEAVE_ROOM_ACK, ack);
     if (ack.m_iOK === ERR.NET_OK) u.s.log.info(`left room (reason ${req.m_iReason})`);
+    // ERM_LEAVE_ROOM_ACK: leaving a dungeon game (not WAIT / RETURN_TO_FIELD) also leaves the party (doc 16 §2.9)
+    if (ack.m_iOK === ERR.NET_OK && !ack.m_bNotLeaveParty) this.sendLeaveParty(u, ERR.NOT_LEAVE_PARTY_REASON_02);
   }
 
   /** ERM_LEAVE_ROOM_ACK success: SetRoomUID(0), SetDungeonGameInfo(0,0,0), I_TO_FIELD_MAP (no trade / party in v1) */
@@ -1193,6 +1230,8 @@ export class GameServer {
     u.roomUid = 0n;
     u.dungeonGame = { id: 0, difficulty: 0, mode: 0 };
     if (u.state === GS.ROOM) u.state = GS.FIELD_MAP;
+    // EPM_END_GAME_NOT (the party ignores it unless it comes from the host)
+    if (u.partyUid !== 0n) this.parties.endGame(u.partyUid, u.charUid);
   }
 
   /**
@@ -1280,6 +1319,7 @@ export class GameServer {
     const room = this.myRoom(u);
     if (room) room.charLevelUp(this.roomUserInfo(u, unit), { ...unit.stat });
     else u.send(EV.EGS_CHAR_LEVEL_UP_NOT, make<KEGS_CHAR_LEVEL_UP_NOT>('KEGS_CHAR_LEVEL_UP_NOT', { m_iUnitUID: unit.uid, m_ucLevel: lv, m_kBaseStat: { ...unit.stat } }));
+    this.updatePartyUserInfo(u, false);
     this.writeUnitInfoToDB(u);
   }
 
@@ -1504,6 +1544,7 @@ export class GameServer {
     }));
     if (!unit) return ack(ERR.ERR_ROOM_30);
     u.requiredItem = { id: 0, qty: 0 };
+    if (u.partyUid !== 0n) return this.partyQuickStart(u, req, iOK => ack(iOK));
     const iOK = this.checkForDungeonGameStart(u, req.m_cDungeonMode, req.m_iDungeonID, req.m_DifficultyLevel);
     if (iOK !== ERR.NET_OK) return ack(iOK);
     if (u.roomUid !== 0n || u.countdownRoomUid !== 0n) return ack(ERR.ERR_BATTLEFIELD_08); // only from the village in v1
@@ -1559,7 +1600,295 @@ export class GameServer {
     }
     u.send(EV.EGS_PARTY_GAME_START_NOT, { ...not, m_vecInventorySlotInfo: inv });
     this.clearTempInventory(u);
+    this.updatePartyUserInfo(u, false);
   }
+
+  // ---- milestone 4: party (doc 16; GSUserNewParty.cpp + the EPM_* handlers of the GS) ---------------
+
+  /** the GS user of a selected unit (the Center reaches users by UnitUID) */
+  private userByUnit(unitUid: bigint): GSUser | undefined {
+    for (const u of this.users) if (u.unit && u.charUid === unitUid) return u;
+    return undefined;
+  }
+
+  /** KGSUser::GetPartyUserInfo (doc 16 §2.2) */
+  partyUserInfo(u: GSUser): KPartyUserInfo {
+    const unit = u.unit!;
+    const inRoom = u.roomUid !== 0n || u.countdownRoomUid !== 0n;
+    return make<KPartyUserInfo>('KPartyUserInfo', {
+      m_iGSUID: BigInt(this.gcfg.serverUID), m_iChannelID: this.gcfg.channelID, m_iFieldUID: u.fieldUid, m_iUnitUID: unit.uid,
+      m_cUnitClass: unit.unitClass, m_wstrNickName: unit.nick, m_ucLevel: unit.level, m_bIsGuestUser: false,
+      m_cState: inRoom ? PUS.DUNGEON_PLAY : PUS.FIELD_MAP, m_iStateCode: inRoom ? u.dungeonGame.id + u.dungeonGame.difficulty : u.mapId,
+      m_cRank: unit.rank, m_iOfficialMatchCnt: unit.pvp.officialMatch, m_iRating: unit.pvp.rating,
+      m_wstrIP: u.p2p.ip, m_usPort: u.p2p.port, m_wstrInternalIP: u.p2p.internalIP, m_usInternalPort: u.p2p.internalPort,
+    });
+  }
+
+  /** EPM_UPDATE_PARTY_USER_INFO_NOT (field join with bChangeField, level up, dungeon entry) */
+  private updatePartyUserInfo(u: GSUser, changeField: boolean) {
+    if (u.partyUid === 0n || !u.unit) return;
+    const i = this.partyUserInfo(u);
+    this.parties.updateUserInfo(u.partyUid, { unitUid: i.m_iUnitUID, unitClass: i.m_cUnitClass, level: i.m_ucLevel, state: i.m_cState, stateCode: i.m_iStateCode }, changeField);
+  }
+
+  /** KGSUser::SendLeaveParty: EPM_LEAVE_PARTY_REQ for the party or the candidate party */
+  private sendLeaveParty(u: GSUser, reason: number) {
+    const pid = u.partyUid !== 0n ? u.partyUid : u.candidatePartyUid;
+    if (pid !== 0n) this.parties.leave(pid, u.charUid, reason);
+  }
+
+  /** EPM_SEND_UPDATE_PARTY_MEMBER_LIST_NOT → ERM_UPDATE_PARTY_NOT to the field (KField::SetParty) */
+  private setFieldParty(u: GSUser, members: bigint[]) {
+    u.partyMembers = members;
+    if (u.fieldUid > 0n) this.fields.byUid.get(u.fieldUid)?.setParty(u.charUid, u.partyUid, members);
+  }
+
+  private clearParty(u: GSUser) {
+    u.partyUid = 0n;
+    u.candidatePartyUid = 0n;
+    this.setFieldParty(u, []);
+  }
+
+  /** users whose EPM_LEAVE_PARTY_REQ came from EGS_LEAVE_PARTY_REQ (the ACK then also leaves a dungeon room) */
+  private readonly clientPartyLeave = new Set<GSUser>();
+
+  /** the GS handlers of the EPM_* the Center party sends (doc 16 §2.1) */
+  private partyGS(): PartyGS {
+    const user = (uid: bigint) => this.userByUnit(uid);
+    return {
+      send: (uid, id, body) => user(uid)?.send(id, body),
+      inviteNot: (uid, partyUid, body) => {
+        const u = user(uid);
+        if (!u) return;
+        u.candidatePartyUid = partyUid;
+        u.send(EV.EGS_INVITE_PARTY_NOT, body);
+      },
+      leaveCandidate: uid => { const u = user(uid); if (u) u.candidatePartyUid = 0n; },
+      createdByInvite: (hostUid, partyUid, receiverUid) => {
+        const u = user(hostUid);
+        if (!u) return;
+        u.partyUid = partyUid;
+        u.send(EV.EGS_INVITE_PARTY_ACK, { m_iOK: ERR.NET_OK, m_iReceiverUID: receiverUid, m_wstrUDPRelayIP: this.parties.relay.ip, m_usUDPRelayPort: this.parties.relay.port });
+      },
+      joinNot: (uid, not) => {
+        const u = user(uid);
+        if (!u) return;
+        const pid = not.m_vecPartyInfo[0]?.m_iPartyUID ?? 0n;
+        if (not.m_iOK === ERR.NET_OK && pid !== 0n) {
+          if (u.partyUid !== 0n && u.partyUid !== pid) { this.parties.leave(pid, uid, ERR.NOT_LEAVE_PARTY_REASON_05); return; } // already in another party
+          u.candidatePartyUid = 0n;
+          u.partyUid = pid;
+        } else if (not.m_iOK !== ERR.NET_OK) u.candidatePartyUid = 0n;
+        u.send(EV.EGS_JOIN_PARTY_NOT, not);
+      },
+      leaveNot: (uid, not) => {
+        const u = user(uid);
+        if (!u || not.m_iPartyUID !== u.partyUid) return; // a different party (e.g. NOT_LEAVE_PARTY_REASON_05 / banned)
+        u.send(EV.EGS_LEAVE_PARTY_NOT, not);
+      },
+      leaveAck: (uid, a) => {
+        const u = user(uid);
+        if (!u) return;
+        const fromClient = this.clientPartyLeave.has(u);
+        if (a.iOK === ERR.NET_OK || a.iOK === ERR.ERR_PARTY_01) this.clearParty(u);
+        u.send(EV.EGS_LEAVE_PARTY_ACK, { m_iOK: a.iOK });
+        // in a dungeon room: SendLeaveRoom( NOT_LEAVE_ROOM_REASON_00 ) → back to the field
+        if (fromClient && a.iOK === ERR.NET_OK && u.state === GS.ROOM && roomTypeOfUid(u.roomUid) === RT.DUNGEON) {
+          const room = this.myRoom(u);
+          if (room) {
+            const ack = room.leave(u.charUid, ERR.NOT_LEAVE_ROOM_REASON_00);
+            if (ack.m_iOK === ERR.NET_OK) { this.afterRoomLeft(u); u.send(EV.EGS_LEAVE_ROOM_ACK, ack); }
+          }
+        }
+      },
+      closeNot: (uid, partyUid, reason) => {
+        const u = user(uid);
+        if (!u || (u.partyUid !== partyUid && u.candidatePartyUid !== partyUid)) return;
+        this.clearParty(u);
+        u.send(EV.EGS_CLOSE_PARTY_NOT, { m_iPartyUID: partyUid, m_iReason: reason });
+      },
+      banNot: (uid, partyUid) => {
+        const u = user(uid);
+        if (!u || u.partyUid !== partyUid) return;
+        u.partyUid = 0n;
+        this.setFieldParty(u, []);
+        // a dungeon room in S_WAIT (between games) is left; while playing the user stays (ERR_SLOT_05)
+        if (u.roomUid !== 0n && this.myRoom(u)?.state === RS.WAIT) {
+          this.leaveRoomSilently(u, ERR.NOT_LEAVE_ROOM_REASON_00);
+          this.clearTempInventory(u);
+        }
+        u.send(EV.EGS_PARTY_BAN_USER_NOT);
+      },
+      memberList: (uid, partyUid, members) => {
+        const u = user(uid);
+        if (u && u.partyUid === partyUid) this.setFieldParty(u, members);
+      },
+      gameStartAck: (hostUid, a) => {
+        user(hostUid)?.send(EV.EGS_QUICK_START_DUNGEON_GAME_ACK, make<KEGS_QUICK_START_DUNGEON_GAME_ACK>('KEGS_QUICK_START_DUNGEON_GAME_ACK', {
+          m_iOK: a.iOK, m_iFailUnitUID: a.failUid, m_wstrFailUserNickName: a.failNick,
+        }));
+      },
+      // EPM_CHECK_DUNGEON_GAME_PLAY_CONDITION_REQ: KGSUser::CheckForDungeonGameStart
+      checkPlayCondition: (uid, g) => {
+        const u = user(uid);
+        if (!u || !u.unit) return { iOK: ERR.ERR_UNKNOWN, nick: '' };
+        if (u.roomUid !== 0n || u.countdownRoomUid !== 0n) return { iOK: ERR.ERR_BATTLEFIELD_08, nick: u.unit.nick };
+        u.requiredItem = { id: 0, qty: 0 };
+        return { iOK: this.checkForDungeonGameStart(u, g.mode, g.dungeonId, g.difficulty), nick: u.unit.nick };
+      },
+      // EPM_CHECK_FOR_PARTY_GAME_START_REQ: the member must be in the village field
+      checkForPartyGameStart: (uid, partyUid, g) => {
+        const u = user(uid);
+        if (!u || !u.unit || u.partyUid !== partyUid || u.state !== GS.FIELD_MAP || u.roomUid !== 0n || u.countdownRoomUid !== 0n) return ERR.ERR_UNKNOWN;
+        u.dungeonGame = { id: g.dungeonId, difficulty: g.difficulty, mode: g.mode };
+        return ERR.NET_OK;
+      },
+      // EPM_CHECK_PARTY_CHANGE_HOST_REQ: spirit / required item of the party dungeon → ERR_PARTY_31
+      checkChangeHost: (uid, _type, g) => {
+        const u = user(uid);
+        if (!u || !u.unit || u.partyUid === 0n) return ERR.ERR_UNKNOWN;
+        const idd = g.dungeonId + g.difficulty;
+        if (idd <= 0) return ERR.NET_OK;
+        if (!this.checkingSpirit(u, idd)) return ERR.ERR_PARTY_31;
+        const di = this.gd.dungeon.data.get(idd);
+        if (di && di.requireItemID > 0 && u.unit.inventory.countItem(di.requireItemID) < Math.max(1, di.requireItemCount)) return ERR.ERR_PARTY_31;
+        return ERR.NET_OK;
+      },
+      openDungeonRoom: (hostUid, party, uids) => this.partyOpenDungeonRoom(hostUid, party, uids),
+    };
+  }
+
+  /** EGS_INVITE_PARTY_REQ (GSUserNewParty.cpp L30; doc 16 §2.3) */
+  private onInviteParty(u: GSUser, req: KEGS_INVITE_PARTY_REQ) {
+    if (!u.verifyRepeat(EV.EGS_INVITE_PARTY_REQ, EV.EGS_INVITE_PARTY_ACK, GS.FIELD_MAP, GS.ROOM)) return;
+    const ack = (iOK: number) => u.send(EV.EGS_INVITE_PARTY_ACK, { m_iOK: iOK, m_iReceiverUID: req.m_iReceiverUID, m_wstrUDPRelayIP: '', m_usUDPRelayPort: 0 });
+    if (!u.unit) return ack(ERR.ERR_PARTY_07);
+    if (u.roomUid !== 0n || u.countdownRoomUid !== 0n) return ack(ERR.ERR_PARTY_48); // dungeon room (PvP / training rooms: not in v1)
+    let p: Party | undefined;
+    if (u.partyUid === 0n) {
+      if (u.candidatePartyUid !== 0n) return ack(ERR.ERR_PARTY_60);
+    } else {
+      p = this.parties.get(u.partyUid);
+      if (!p) return ack(ERR.ERR_BATTLEFIELD_12);
+      if (p.numTotal() >= p.maxMember) return ack(ERR.ERR_PARTY_52);
+    }
+    // ELG_FIND_RECEIVER: by UnitUID, else by nickname (one GS in v1)
+    const nick = req.m_wstrNickName.toLowerCase();
+    const r = req.m_iReceiverUID !== 0n ? this.userByUnit(req.m_iReceiverUID) : [...this.users].find(x => x.unit && x.unit.nick.toLowerCase() === nick);
+    if (!r || !r.unit) {
+      if (req.m_iReceiverUID !== 0n) return ack(ERR.ERR_PARTY_07);
+      let exists = false;
+      try { exists = this.game.unitUidByNick(req.m_wstrNickName) !== undefined; } catch (e) { u.s.log.error('unitUidByNick:', e); }
+      return ack(exists ? ERR.ERR_SEARCH_UNIT_03 : ERR.ERR_SEARCH_UNIT_04);
+    }
+    if (r === u) return ack(ERR.ERR_PARTY_12); // U1: inviting oneself
+    if (r.authLevel >= UAL.GM && u.authLevel < UAL.GM) return ack(ERR.ERR_GM_CHAR_DENY_00);
+    if (r.unit.denyParty) return ack(ERR.ERR_PARTY_19);
+    if (r.candidatePartyUid !== 0n) return ack(ERR.ERR_PARTY_60);
+    if (r.partyUid !== 0n) return ack(ERR.ERR_PARTY_54);
+    if (r.roomUid !== 0n || r.countdownRoomUid !== 0n) return ack(ERR.ERR_PARTY_50);
+    const recv = this.partyUserInfo(r);
+    const iOK = p
+      ? this.parties.invite(p.uid, u.charUid, recv)
+      : this.parties.createByInvite(this.partyUserInfo(u), recv, { ...req.m_kCreatePartyInfo, m_cPartyType: PARTY_TYPE.DUNGEON }); // U18: dungeon parties only
+    if (iOK !== ERR.NET_OK) ack(iOK);
+  }
+
+  /** EGS_INVITE_PARTY_REPLY_NOT (L363) */
+  private onInvitePartyReply(u: GSUser, req: KEGS_INVITE_PARTY_REPLY_NOT) {
+    if (!u.verify(GS.FIELD_MAP, GS.ROOM) || !u.unit) return;
+    if (u.candidatePartyUid === 0n || u.candidatePartyUid !== req.m_iPartyUID) {
+      if (req.m_cReplyReason === RR.ACCEPT) u.send(EV.EGS_JOIN_PARTY_NOT, make('KEGS_JOIN_PARTY_NOT', { m_iOK: ERR.ERR_PARTY_18 }));
+      return;
+    }
+    this.parties.inviteReply(req.m_iPartyUID, this.partyUserInfo(u), req.m_cReplyReason);
+  }
+
+  /** EGS_LEAVE_PARTY_REQ (L393) */
+  private onLeaveParty(u: GSUser, req: KEGS_LEAVE_PARTY_REQ) {
+    if (!u.verifyRepeat(EV.EGS_LEAVE_PARTY_REQ, EV.EGS_LEAVE_PARTY_ACK, GS.FIELD_MAP, GS.ROOM)) return;
+    const pid = u.partyUid !== 0n ? u.partyUid : u.candidatePartyUid;
+    if (pid === 0n) return u.sendAckOK(EV.EGS_LEAVE_PARTY_ACK, ERR.ERR_PARTY_01);
+    // U1: NOT_LEAVE_PARTY_REASON_05 is server-internal (no ACK) — a client sending it would never get an answer
+    const reason = req.m_iReason === ERR.NOT_LEAVE_PARTY_REASON_05 ? ERR.NOT_LEAVE_PARTY_REASON_01 : req.m_iReason;
+    this.clientPartyLeave.add(u);
+    try { this.parties.leave(pid, u.charUid, reason); } finally { this.clientPartyLeave.delete(u); }
+  }
+
+  /** the party option REQs: no party → ERR_PARTY_03; the Center errors come back as the ACK */
+  private onPartyOption(u: GSUser, reqId: number, ackId: number, fn: (partyUid: bigint) => number) {
+    if (!u.verifyRepeat(reqId, ackId, GS.FIELD_MAP, GS.ROOM)) return;
+    if (u.partyUid === 0n || !u.unit) return u.sendAckOK(ackId, ERR.ERR_PARTY_03);
+    const r = fn(u.partyUid);
+    if (r !== ERR.NET_OK) u.sendAckOK(ackId, r);
+  }
+
+  /** EGS_PARTY_CHANGE_READY_REQ: ready needs the dungeon conditions (spirit, required item, event dungeon) */
+  private onPartyChangeReady(u: GSUser, req: KEGS_PARTY_CHANGE_READY_REQ) {
+    this.onPartyOption(u, EV.EGS_PARTY_CHANGE_READY_REQ, EV.EGS_PARTY_CHANGE_READY_ACK, pid => {
+      const p = this.parties.get(pid);
+      if (req.m_bReady && p && p.dungeonId > 0) {
+        u.requiredItem = { id: 0, qty: 0 };
+        const r = this.checkForDungeonGameStart(u, p.mode, p.dungeonId, p.difficulty);
+        if (r !== ERR.NET_OK) return r;
+      }
+      return this.parties.changeReady(pid, u.charUid, req.m_bReady);
+    });
+  }
+
+  /** EGS_PARTY_CHANGE_DUNGEON_REQ: valid dungeon / mode, spirit, the required dungeon cleared (GMs skip it) */
+  private onPartyChangeDungeon(u: GSUser, req: KEGS_PARTY_CHANGE_DUNGEON_REQ) {
+    this.onPartyOption(u, EV.EGS_PARTY_CHANGE_DUNGEON_REQ, EV.EGS_PARTY_CHANGE_DUNGEON_ACK, pid => {
+      const idd = req.m_iDungeonID + req.m_DifficultyLevel;
+      if (!this.gd.dungeon.data.has(idd) || req.m_cDungeonMode < DM.INVALID || req.m_cDungeonMode > DM.SECRET_HELL) return ERR.ERR_PARTY_22;
+      if (!this.checkingSpirit(u, idd)) return ERR.ERR_ROOM_27;
+      const need = this.gd.dungeon.requireDungeonID(idd);
+      if (need > 0 && u.authLevel < UAL.GM && !u.unit!.dungeonClear.has(need)) return ERR.ERR_ROOM_06;
+      return this.parties.changeDungeon(pid, u.charUid, { dungeonId: req.m_iDungeonID, difficulty: req.m_DifficultyLevel, mode: req.m_cDungeonMode });
+    });
+  }
+
+  /** EGS_PARTY_GAME_START_OPINION_CHECK_REPLY_NOT */
+  private onPartyOpinionReply(u: GSUser, req: KEGS_PARTY_GAME_START_OPINION_CHECK_REPLY_NOT) {
+    if (!u.verify(GS.FIELD_MAP, GS.ROOM) || u.partyUid === 0n) return;
+    this.parties.opinionReply(u.partyUid, u.charUid, req.m_bAccept);
+  }
+
+  /** EGS_QUICK_START_DUNGEON_GAME_REQ in a party (GSUserNewParty.cpp L930 → EPM_PARTY_GAME_START_REQ): the party dungeon */
+  private partyQuickStart(u: GSUser, _req: KEGS_QUICK_START_DUNGEON_GAME_REQ, ack: (iOK: number) => void) {
+    if (!this.parties.get(u.partyUid)) return ack(ERR.ERR_PARTY_03);
+    if (u.roomUid !== 0n || u.countdownRoomUid !== 0n) return ack(ERR.ERR_BATTLEFIELD_08);
+    const r = this.parties.gameStart(u.partyUid, u.charUid);
+    if (r !== ERR.NET_OK) ack(r); // NET_OK: the ACK comes with EPM_PARTY_GAME_START_ACK
+  }
+
+  /** EPM_PARTY_OPEN_DUNGEON_ROOM_NOT on the host's GS → ERM_PARTY_OPEN_DUNGEON_ROOM_REQ (doc 16 §2.6) */
+  private partyOpenDungeonRoom(hostUid: bigint, party: Party, uids: bigint[]) {
+    const order = [hostUid, ...uids.filter(x => x !== hostUid)];
+    const users = order.map(x => this.userByUnit(x));
+    const fail = () => {
+      this.parties.roomOpenFailed(party.uid);
+      for (const x of users) x?.send(EV.EGS_PARTY_GAME_START_FAILED_NOT, { m_iReason: ERR.ERR_PARTY_23, m_iFailUnitUID: 0n });
+    };
+    if (users.some(x => !x || !x.unit)) return fail();
+    const list = users as GSUser[];
+    const idd = party.dungeonId + party.difficulty;
+    const limit = this.gd.dungeon.playTimeLimit(idd);
+    const ri = make<KRoomInfo>('KRoomInfo', {
+      ...defaultRoomInfo(), m_RoomType: RT.DUNGEON, m_uiRoomListID: 0, m_RoomName: party.name, m_bPublic: false, m_cDungeonMode: party.mode,
+      m_iDungeonID: party.dungeonId, m_DifficultyLevel: party.difficulty, m_cGetItemType: party.roomItemType(), m_MaxSlot: party.maxMember,
+      m_fPlayTime: limit > 0 ? limit : DUNGEON_DEFAULT_LIMIT_PLAY_TIME, m_bStartedByAutoParty: false, m_iPartyUID: party.uid,
+    });
+    const room = this.rooms.createDungeonRoom();
+    const r = room.partyOpen(ri, list.map(x => ({ info: this.roomUserInfo(x, x.unit!), link: this.roomLink(x), oldExp: x.unit!.exp, oldED: x.unit!.ed })));
+    if (r !== ERR.NET_OK) { this.rooms.rooms.delete(room.uid); return fail(); }
+    for (const x of list) {
+      x.dungeonGame = { id: party.dungeonId, difficulty: party.difficulty, mode: party.mode };
+      x.countdownRoomUid = room.uid; // U14
+    }
+    log.info(`party dungeon room ${room.uid} opened: party ${party.uid} dungeon ${idd} members ${order.join(',')}`);
+  }
+
 
   // ---- milestone 3: quests / skills (doc 15) ------------------------------------------------------
 

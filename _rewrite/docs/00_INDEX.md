@@ -40,6 +40,7 @@
 | [13_sp_semantics_login.md](13_sp_semantics_login.md) | **登入→進村莊的 SP 語意（D4 第 1 批，117 個 SP）**：`sp_flow.py` 在原檔上重新走訪（多找到 18 個）、必要資料列總表、空列預設值、每個 SP 的 iOK→NetError、`Query_SelectUnit` 39 步、Channel／Login／GS AccountDB／LogDB、`Query_SelectUnit` 回傳值被忽略的後果、SQLite schema（account.db／game.db）、建角交易、原版缺陷與 TS 決策 | ✅ 原始碼研究（SP 內部邏輯為推測，已標註） |
 | [14_dungeon_solo.md](14_dungeon_solo.md) | **一般地城單人遊玩與結算（milestone 2，U12）**：快速開始與倒數、NPC 死亡的 EXP／ED／道具掉落公式（KLottery、掉落表、固定／活動掉落）、精力、耐久度、拾取與背包放入（PrepareInsert、暫存背包）、玩家死亡、END_GAME → 結算 rank（ResultData_new.lua）→ UPDATE_DUNGEON_UNIT_INFO → 回村、中途離開懲罰、決策 M2-1–M2-8 | ✅ 原始碼研究完成（hksrc 行號；未實機驗證） |
 | [15_quest_skill.md](15_quest_skill.md) | **任務與技能（milestone 3，U15–U17）**：任務樣板、接受／放棄／進度（對話、狩獵、收集、地城通關、造訪、技能）、EPIC 自動接受、完成與獎勵、轉職、任務道具掉落；技能學習、技能欄、重設、技能頁；決策 M3-1–M3-11 | ✅ 已實作（hksrc 行號；未實機驗證） |
+| [16_party.md](16_party.md) | **隊伍與多人地城（milestone 4，U18）**：Center 隊伍 FSM 與計時器、邀請／回覆／離開／關閉／踢人、隊長設定、準備、開始地城（檢查 → 同意 → 開房倒數）、field 的 SetParty、EXP／ED 隊伍加成、MVP、多人結算；決策 M4-1–M4-13 | ✅ 已實作（hksrc 行號；未實機驗證） |
 | [99_open_items.md](99_open_items.md) | **重建步驟**；協定／資產／Lua／DB 的待辦、待驗證項目，以及需要使用者決定的行為選項（❓） | 🟡 追蹤中 |
 | [ref_events.md](ref_events.md) | **自動產生**：全部 3386 個 Event ID + payload + 處理元件 | 產生檔 |
 | [ref_packets.md](ref_packets.md) | **自動產生**：1950 個封包/資料結構的欄位與 wire 型別（HK，附 TW 差異） | 產生檔 |
@@ -51,7 +52,7 @@
 
 ## TS server（Phase 3，`_rewrite/server/`）
 
-Bun 單一 process（U3）。結構、執行方式、進度見 [../server/README.md](../server/README.md)。目前完成：milestone 1a（client 啟動 → 角色列表，09 §2–§6）、milestone 1b（建角／刪角／暱稱、選角、背包、進入村莊、field 同步、TCP relay，09 §7、§12、§13；實作差異見 09 §12.9、§13.9 與 99「Milestone 1b 實作決策」）、1 人教學地城（U8：開房、開始、載入、stage／sub stage、NPC、離房、UDP relay，11 §7、10 §7；決策見 99「U8 教學地城實作決策」），都有端對端測試；milestone 2（U12，一般地城單人：快速開始、NPC 的 EXP／ED／道具掉落、拾取與背包、精力、耐久度、死亡、END_GAME → 結算 → 回村、中途離開懲罰，14）已實作，有單元與端對端測試。milestone 3（U15–U17，任務與技能：接受／放棄／完成與獎勵、各種進度、EPIC、每日任務、轉職、任務道具掉落、技能學習／技能欄／重設／技能頁，任務進度即時存檔，15）已實作，有單元與端對端測試。
+Bun 單一 process（U3）。結構、執行方式、進度見 [../server/README.md](../server/README.md)。目前完成：milestone 1a（client 啟動 → 角色列表，09 §2–§6）、milestone 1b（建角／刪角／暱稱、選角、背包、進入村莊、field 同步、TCP relay，09 §7、§12、§13；實作差異見 09 §12.9、§13.9 與 99「Milestone 1b 實作決策」）、1 人教學地城（U8：開房、開始、載入、stage／sub stage、NPC、離房、UDP relay，11 §7、10 §7；決策見 99「U8 教學地城實作決策」），都有端對端測試；milestone 2（U12，一般地城單人：快速開始、NPC 的 EXP／ED／道具掉落、拾取與背包、精力、耐久度、死亡、END_GAME → 結算 → 回村、中途離開懲罰，14）已實作，有單元與端對端測試。milestone 3（U15–U17，任務與技能：接受／放棄／完成與獎勵、各種進度、EPIC、每日任務、轉職、任務道具掉落、技能學習／技能欄／重設／技能頁，任務進度即時存檔，15）已實作，有單元與端對端測試。milestone 4（U18，隊伍與多人地城：邀請／加入／離開／踢人、隊長設定、準備、隊長開始地城、多人同房、EXP／ED 隊伍加成、MVP、多人結算，16）已實作，有單元與兩個 client 的端對端測試。
 
 ## 機器可讀資料（`_rewrite/data/`）— 給 TS codegen 用
 

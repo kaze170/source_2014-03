@@ -75,6 +75,24 @@ export function makeRoomUid(index: number, roomType: number, serverId: number): 
   return (BigInt(serverId & 0xff) << 48n) | (BigInt(roomType & 0xff) << 40n) | BigInt(index & 0xff_ffff_ffff);
 }
 
+/**
+ * KRoomUserManager party bonus (doc 16 §3.1): by the number of live members (at least 1) — 1 → 0, 2 → 0.5, 3 → 1.0,
+ * 4 → 1.5 — times the difficulty factor (normal 1.0, hard 2.0, expert 2.25; ResultData_new.lua PartyDifficultyBonus).
+ */
+export function partyBonusRate(liveCount: number): number {
+  const n = Math.max(1, liveCount);
+  return n <= 1 ? 0 : Math.fround((n - 1) * 0.5);
+}
+export function partyDifficultyRate(difficulty: number): number {
+  return difficulty >= 2 ? 2.25 : difficulty === 1 ? 2.0 : 1.0;
+}
+/** trunc( value × party rate × difficulty rate ) (AddDungeonRewardEXP / AddDungeonRewardED) */
+export function partyBonus(value: number, liveCount: number, difficulty: number): number {
+  return Math.max(0, Math.trunc(Math.fround(value * partyBonusRate(liveCount) * partyDifficultyRate(difficulty))));
+}
+/** Result_DUNGEON: MVP only with at least this many members (doc 16 §3.4) */
+export const MVP_MIN_MEMBER = 3;
+
 /** KDungeonRoom TE_TIME_COUNT: RE_TIME_COUNT_LIMIT (Room.h L24) */
 export const TIME_COUNT_LIMIT = 3;
 /** ReserveEndPlay delay after a player died (KRoom::CheckEndPlay) */
@@ -195,6 +213,10 @@ export class RoomUser {
   oldED = 0;
   rewardExp = 0;
   rewardED = 0;
+  /** the party bonus part of the NPC EXP (KEXPData::m_iPartyEXP, doc 16 §3.2) */
+  partyExp = 0;
+  /** Σ m_mapDamageByUser of the dead NPCs (MVP, doc 16 §3.4) */
+  damage = 0;
   killNpc = 0;
   playInfo = emptyPlayInfo();
   /** SetDungeonUnitInfo (MY_USER_UNIT_INFO_TO_SERVER) */
@@ -204,7 +226,7 @@ export class RoomUser {
   readonly getItems = new Map<number, number>();
   constructor(public info: KRoomUserInfo, readonly link: RoomLink, public slot: number) {}
   resetResult() {
-    this.rewardExp = 0; this.rewardED = 0; this.killNpc = 0; this.playInfo = emptyPlayInfo(); this.playResult = undefined;
+    this.rewardExp = 0; this.rewardED = 0; this.partyExp = 0; this.damage = 0; this.killNpc = 0; this.playInfo = emptyPlayInfo(); this.playResult = undefined;
     this.resultSuccess = false; this.getItems.clear();
   }
   get uid() { return this.info.m_nUnitUID; }
@@ -324,7 +346,7 @@ export class DungeonRoom {
       m_fPlayTime: this.playTimeLimit, m_WorldID: this.worldId, m_ShowPvpMapWorldID: 0, m_DifficultyLevel: this.difficulty,
       m_iDungeonID: this.dungeonId, m_cGetItemType: this.getItemType, m_cDungeonMode: this.dungeonMode,
       // KRoomInfo::Initialize values that GetRoomInfo does not set
-      m_iPartyUID: 0n, m_iBattleFieldID: 0, m_mapAllPlayersSelectedMap: new Map(), m_bDefenceDungeonOpen: false,
+      m_iPartyUID: this.partyUid, m_iBattleFieldID: 0, m_mapAllPlayersSelectedMap: new Map(), m_bDefenceDungeonOpen: false,
     });
   }
 
@@ -714,7 +736,11 @@ export class DungeonRoom {
     const live = this.members().filter(x => x.isPlaying());
     const liveCount = Math.max(1, live.length); // GetLiveMember() ≥ 1
     let dmg = 0;
-    for (const v of req.m_mapDamageByUser.values()) dmg += v;
+    for (const [uid, v] of req.m_mapDamageByUser) {
+      dmg += v;
+      const x = this.user(uid);
+      if (x && v > 0) x.damage += v;
+    }
     let ratio = Math.fround(dmg / req.m_iNpcMaxHP);
     if (Number.isNaN(ratio)) ratio = 1; // M2-9
     const contribution = Math.fround(Math.min(1.5, Math.max(1, ratio)) / liveCount);
@@ -732,11 +758,13 @@ export class DungeonRoom {
       const d = r.drop;
       drops.npcSpecialDrop(npc.m_NPCID, npc.m_cMonsterGrade, dieState, d.items, this.rng);
       d.exp = Math.trunc(Math.fround(d.exp * expRate));
-      // KRoomUserManager::AddDungeonRewardEXP (party / socket bonus = 0 for one player in v1)
+      // KRoomUserManager::AddDungeonRewardEXP: party bonus by the live members (doc 16 §3.2; socket bonus = 0 in v1)
       if (d.exp <= 0 && lf <= 0) expList.set(x.uid, { m_iEXP: 0, m_iPartyEXP: 0, m_iSocketOptEXP: 0, m_iEventBonusEXP: 0 });
       else if (d.exp > 0 && !x.die) {
+        const pe = partyBonus(d.exp, liveCount, this.difficulty);
         x.rewardExp += d.exp;
-        expList.set(x.uid, { m_iEXP: d.exp, m_iPartyEXP: 0, m_iSocketOptEXP: 0, m_iEventBonusEXP: 0 });
+        x.partyExp += pe;
+        expList.set(x.uid, { m_iEXP: d.exp, m_iPartyEXP: pe, m_iSocketOptEXP: 0, m_iEventBonusEXP: 0 });
       }
       x.link.npcDieNot({ ...base, not: { ...not, m_EXPList: new Map(expList) }, decreaseEndurance: r.decreaseEndurance });
       // drop items: ED bags, NPC items, static, event (only to this member)
@@ -826,9 +854,11 @@ export class DungeonRoom {
     if (d.isGP) {
       // AddDungeonRewardED: ED ≤ 0, not playing or dead → fails (the drop stays)
       if (d.ed <= 0 || !m.isPlaying() || m.die) return ack(ERR.ERR_ITEM_04);
-      m.rewardED += d.ed;
-      not.m_iTotalED = d.ed;
-      not.m_mapGetED.set(unitUid, { m_iED: d.ed, m_iBonusED: 0 });
+      // party ED bonus by the live members (doc 16 §3.3)
+      const bonus = partyBonus(d.ed, this.members().filter(x => x.isPlaying()).length, this.difficulty);
+      m.rewardED += d.ed + bonus;
+      not.m_iTotalED = d.ed + bonus;
+      not.m_mapGetED.set(unitUid, { m_iED: d.ed, m_iBonusED: bonus });
     } else {
       const t = this.deps.itemTemplet?.(d.itemId);
       if (!t) { d.got = true; return ack(ERR.ERR_ITEM_04); }
@@ -942,19 +972,27 @@ export class DungeonRoom {
       m_bSpecChar1: true, m_bSpecChar2: this.members().some(x => x.info.m_cUnitClass === SPEC_CHAR2_CLASS), // M2-10
     });
     const updates = new Map<bigint, UpdateDungeonUnitInfo>();
+    // MVP (doc 16 §3.4): at least MVP_MIN_MEMBER members; the one member with the strictly highest damage > 0
+    let mvp = 0n;
+    if (n >= MVP_MIN_MEMBER) {
+      const top = inResult.reduce((a, x) => Math.max(a, x.damage), 0);
+      const best = inResult.filter(x => x.damage === top);
+      if (top > 0 && best.length === 1 && !best[0]!.die) mvp = best[0]!.uid;
+    }
     for (const x of inResult) {
       const pr = x.playResult!;
       const o = dungeonResult({
         die: x.die, level: x.info.m_ucLevel, totalScore: pr.m_TotalScore, comboScore: pr.m_ComboScore, techScore: pr.m_TechScore,
         damageCount: pr.m_nDamageCount, attackedDamage: pr.m_iTotalAttackedDamage, recoveryHP: pr.m_iTotalRecoveryHP,
         usingKindOfSkill: pr.m_iUsingKindOfSkill, baseHP: x.info.m_kGameStat.m_iBaseHP, rewardExp: x.rewardExp, rewardED: x.rewardED,
+        partyExp: x.partyExp, mvp: x.uid === mvp,
       }, { n, sec, w, fConst, isWin: this.isWin, limitsLevel: this.deps.limitsLevel });
       const ri = make<KDungeonUnitResultInfo>('KDungeonUnitResultInfo', {
         m_UnitUID: x.uid, m_bIsDie: x.die, m_nTotalScore: pr.m_TotalScore, m_nComboScore: pr.m_ComboScore, m_nTechnicalScore: pr.m_TechScore,
         m_nDamaged: pr.m_nDamageCount, m_nOldED: x.oldED, m_nOldEXP: x.oldExp, m_nED: o.ed, m_nEXP: o.exp, m_nClearBonusEXP: o.clearBonusExp,
-        m_nRankBonusEXP: o.rankBonusExp, m_nKillNPCNum: Math.max(1, x.killNpc),
+        m_nRankBonusEXP: o.rankBonusExp, m_nPartyBonusEXP: o.partyBonusExp, m_nMvpBonusEXP: o.mvpBonusExp, m_nKillNPCNum: Math.max(1, x.killNpc),
         m_cComboRank: o.combo.rank, m_cTechnicalRank: o.tech.rank, m_cDamagedRank: o.damage.rank, m_cTimeRank: o.time.rank, m_cTotalRank: o.total,
-        m_bIsMVP: false,
+        m_bIsMVP: x.uid === mvp,
       });
       not.m_vecDungeonUnitInfo.push(ri);
       updates.set(x.uid, {
@@ -1070,6 +1108,27 @@ export class DungeonRoom {
     this.timeCountAt = this.now();
     this.state = RS.TIME_COUNT;
     // the first NOT keeps m_iRoomUID 0 (constructor value)
+    this.broadcast(EV.EGS_GAME_START_TIME_COUNT_NOT, { m_iRoomUID: 0n, m_cSecondCount: this.timeCount, m_bIsDungeonRoom: true });
+    return ERR.NET_OK;
+  }
+
+  /**
+   * ERM_PARTY_OPEN_DUNGEON_ROOM_REQ (doc 16 §2.6): the party host opens the room, the other members enter in UID
+   * order, SetAllReady and the same time count as a single room. Returns the ACK m_iOK.
+   */
+  partyOpen(req: KRoomInfo, users: { info: KRoomUserInfo; link: RoomLink; oldExp: number; oldED: number }[]): number {
+    const [host, ...rest] = users;
+    if (!host) return ERR.ERR_ROOM_30;
+    const r = this.open(req, host.info, host.link);
+    if (r.iOK !== ERR.NET_OK) return r.iOK;
+    for (const x of rest) {
+      if (!this.enterRoom(x.info, x.link)) { this.slots.fill(undefined); this.state = RS.CLOSE; return ERR.ERR_ROOM_30; }
+    }
+    for (const x of users) { const m = this.user(x.info.m_nUnitUID)!; m.oldExp = x.oldExp; m.oldED = x.oldED; }
+    for (const x of this.members()) x.ready = true; // SetAllReady
+    this.timeCount = TIME_COUNT_LIMIT;
+    this.timeCountAt = this.now();
+    this.state = RS.TIME_COUNT;
     this.broadcast(EV.EGS_GAME_START_TIME_COUNT_NOT, { m_iRoomUID: 0n, m_cSecondCount: this.timeCount, m_bIsDungeonRoom: true });
     return ERR.NET_OK;
   }

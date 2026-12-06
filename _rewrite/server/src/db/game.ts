@@ -111,6 +111,12 @@ export class GameDB {
 
   // ---- 13 §4.2 / §8.3 create unit ---------------------------------------------------------------
 
+  /** the unit with this nickname (party invite by nick: ERR_SEARCH_UNIT_03 / 04) */
+  unitUidByNick(nick: string): number | undefined {
+    const r = this.db.query('SELECT unit_uid FROM GUnitNickName WHERE nick = ? COLLATE NOCASE').get(nick) as { unit_uid: number } | null;
+    return r?.unit_uid;
+  }
+
   /** nickname compare: MSSQL default collation is case-insensitive (ASCII letters only matter here) */
   private nickInUse(nick: string): boolean {
     return !!this.db.query('SELECT 1 FROM GUnitNickName WHERE nick = ? COLLATE NOCASE').get(nick);

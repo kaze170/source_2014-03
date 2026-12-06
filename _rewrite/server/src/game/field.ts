@@ -213,6 +213,31 @@ export class Field {
     if (dest.length) this.deliver(dest, EV.EGS_FIELD_UNIT_SYNC_DATA_BROAD_NOT, { m_UnitUID: uid, m_vPos: pos, m_vecFieldFrame: frames, m_bIsRight: isRight });
   }
 
+  /**
+   * ERM_UPDATE_PARTY_NOT → KField::SetParty (doc 16 §2.8): the party set of the field user is replaced; party members
+   * that this user does not see through the sectors appear (new list) / disappear (del list) in
+   * EGS_CHANGE_USER_LIST_IN_SECTOR_NOT, and EGS_UPDATE_PARTY_UID_NOT goes to the user and its broadcast destination.
+   */
+  setParty(uid: bigint, partyUid: bigint, members: Iterable<bigint>) {
+    const u = this.users.get(uid);
+    if (!u) return;
+    const next = new Set(members); next.delete(uid);
+    const added: KFieldUserInfo[] = [];
+    const removed: bigint[] = [];
+    for (const o of next) {
+      if (u.party.has(o) || u.recv.has(o)) continue;
+      const ou = this.users.get(o);
+      if (ou) added.push(structuredClone(ou.info));
+    }
+    for (const o of u.party) if (!next.has(o) && !u.recv.has(o) && this.users.has(o)) removed.push(o);
+    u.party.clear();
+    for (const o of next) u.party.add(o);
+    u.info.m_iPartyUID = partyUid;
+    if (added.length || removed.length) this.sectorNot([uid], added, removed);
+    const dest = [...new Set([uid, ...u.broadcastDestination()])].filter(x => this.users.has(x));
+    this.deliver(dest, EV.EGS_UPDATE_PARTY_UID_NOT, { m_iUnitUID: uid, m_iPartyUID: partyUid });
+  }
+
   /** ERM_OPTION_UPDATE_NOT (not sent by the GS in this version: OPTION_UPDATE is GS-local, 09 §13.4) */
   setLimitOption(uid: bigint, v: number) { const u = this.users.get(uid); if (u) u.limitOption = v; }
 }
