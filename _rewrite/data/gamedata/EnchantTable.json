@@ -1,0 +1,12 @@
+{"source":"tw/EnchantTable.lua","sha256":"604a03b3ac05858c3c2673d665417ce2bb6d83fb88de608ff8bf4fd61d66ef46","calls":[
+["AddDropRandomEnchantInfo",0,60.505],
+["AddDropRandomEnchantInfo",1,15],
+["AddDropRandomEnchantInfo",2,8],
+["AddDropRandomEnchantInfo",3,6],
+["AddDropRandomEnchantInfo",4,4.3],
+["AddDropRandomEnchantInfo",5,1.2],
+["AddDropRandomEnchantInfo",6,3.1],
+["AddDropRandomEnchantInfo",7,1.87],
+["AddDropRandomEnchantInfo",8,0.02],
+["AddDropRandomEnchantInfo",9,0.00499]
+]}

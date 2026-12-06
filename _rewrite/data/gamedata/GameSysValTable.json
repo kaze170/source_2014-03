@@ -1,0 +1,7 @@
+{"source":"tw/GameSysValTable.lua","sha256":"58315d7dba45c0d1802edcc1c92f9eaad3f752166287724d14ed781cbb87c866","calls":[
+["AddLimitsMaxLevel",70],
+["SetGuestUserLimitLevel",19],
+["SetIsNewUnitTradeBlock",1],
+["SetNewUnitTradeBlockDay",5],
+["SetNewUnitTradeBlockUnitClass",0]
+]}

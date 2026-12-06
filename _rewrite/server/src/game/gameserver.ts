@@ -1,0 +1,1113 @@
+/**
+ * Game server (KGSUser).
+ *  - 1a login part: doc 09 §5–§6, §11.1–§11.2, §12.7; doc 13 §3, §4.1, §6.2.
+ *  - 1b: create / delete / nickname (09 §12), select unit + inventory (09 §7, §13.1–§13.3), entering the
+ *    village field, field sync and the TCP relay (09 §7.3, §11.3–§11.4, §13.4–§13.6).
+ *  - U8: the 1-player tutorial dungeon (doc 11): GS room handlers here, the Center room in room.ts, the UDP
+ *    relay in net/relay.ts.
+ * Login-server and Center logic (ELG_* / ERM_*) run in-process (99 U3).
+ */
+import type { Server } from 'node:net';
+import { listen, decodeEvent, type Session } from '../net/session';
+import { startNCUDP, type PortCheckInfo, type NCUDP } from '../net/udp';
+import { EV } from '../proto/gen/events';
+import { ERR } from '../proto/gen/errors';
+import { make } from '../proto/codec';
+import { payloadDesc } from '../proto/kevent';
+import type {
+  KEGS_CONNECT_REQ, KUserAuthenticateReq, KEGS_CHECK_MACHINE_ID_REQ, KEGS_CLIENT_QUIT_REQ, KAccountInfo, KUnitInfo,
+  KEGS_CREATE_NEW_UNIT_REQ, KEGS_ENTRY_POINT_DELETE_UNIT_REQ, KEGS_ENTRY_POINT_CHECK_NICK_NAME_REQ, KEGS_ENTRY_POINT_CHANGE_NICK_NAME_REQ,
+  KEGS_SELECT_UNIT_REQ, KEGS_STATE_CHANGE_FIELD_REQ, KEGS_FIELD_LOADING_COMPLETE_REQ, KEGS_FIELD_UNIT_SYNC_DATA_NOT, KEGS_OPTION_UPDATE_REQ,
+  KFieldUserInfo, KLastPositionInfo, KInventoryItemInfo,
+  KEGS_CREATE_TUTORIAL_ROOM_REQ, KEGS_CREATE_TUTORIAL_ROOM_ACK, KEGS_STATE_CHANGE_GAME_START_REQ, KEGS_GAME_LOADING_REQ, KEGS_DUNGEON_STAGE_LOAD_REQ,
+  KEGS_DUNGEON_SUB_STAGE_OPEN_REQ, KEGS_DUNGEON_SUB_STAGE_GO_NEXT_REQ, KEGS_DUNGEON_SUB_STAGE_LOAD_COMPLETE_REQ, KEGS_DUNGEON_SUB_STAGE_CLEAR_REQ,
+  KEGS_NPC_UNIT_CREATE_REQ, KEGS_NPC_UNIT_DIE_REQ, KEGS_LEAVE_ROOM_REQ, KEGS_LEAVE_ROOM_ACK, KRoomUserInfo, KStat,
+} from '../proto/gen/types';
+import { AccountDB, makeOTP, BLOCK_TYPE } from '../db/account';
+import { GameDB, type UnitListRow } from '../db/game';
+import { GameData, defaultGameDataDir, isInitNormalJob } from '../data/gamedata';
+import { FieldManager } from './field';
+import { selectUnit, canEnterVillage, CGCT_SELECT_CHAR, henirRewardCount, type SelectedUnit } from './selectunit';
+import { RoomManager, RT, roomTypeOfUid, emptyRoomUserInfo, defaultRoomInfo, type DungeonRoom, type RoomLink } from './room';
+import { isSinglePlayDungeon } from '../data/dungeon';
+import { computeNewPvpRank, pvpRankForClient, PVPRANK } from './pvp';
+import { itemInfoFromRow } from './inventory';
+import { TRServer } from '../net/tr';
+import { acpByteLength } from '../util/cp950';
+import { LoginUserList, type LoginEntry } from '../login/userlist';
+import type { Config, GameServerCfg } from '../config';
+import { fmtLocal, nowSec, NO_DATE } from '../util/time';
+import { isInvalidMarkIn, isInvalidMarkInForMachineID, checkValidMachineID } from '../util/strfilter';
+import { logger } from '../util/log';
+
+const log = logger('game');
+
+/** KGSFSM (doc 09 §0) */
+export const enum GS { ZERO = 0, INIT = 1, EXIT = 2, UID_UPDATED = 3, LOGINED = 4, CHECK_SECOND_PW = 5, SERVER_SELECT = 6, FIELD_MAP = 7, ROOM = 8 }
+
+/** SEnum::USER_AUTH_LEVEL (Common/Enum/Enum.h) */
+export const UAL = { BLOCKED_9: -9, BLOCKED_2: -2, BLOCKED_1: -1, NORMAL: 0, SUPERIOR: 1, GM: 2, DEVELOPER: 3, SUPERDEVELOPER: 4 } as const;
+/** HACKING_CHECK_TYPE (subset) */
+export const HCT = {
+  NPC_DIE: 1, GET_ITEM: 2, CANT_KILL_NPC: 3, KICK: 4, PLAY_START: 5, CLEAR_RESULT: 6, DUNGEON_STAGE_LOADING: 7, DUNGEON_CLEAR_TIME: 8,
+  CHECK_MACHINE_ID: 13, CHECK_SEQUENCE_COUNT: 27, CHECK_GAME_VERSION: 28, CHECK_OVERLAP_ACCOUNT: 29, CHECK_BLOCK_MACHINE_ID: 32,
+} as const;
+/** CXSLItem::SI_RING_OF_PVP_REBIRTH / SI_RING_OF_PVP_REBIRTH_EVENT */
+const RING_OF_PVP_REBIRTH = [202410, 83000001];
+/** NetError NOT_LEAVE_FIELD_REASON_* (ERM_LEAVE_FIELD_REQ.m_iReason; internal only) */
+export const LEAVE_FIELD_REASON = { STATE_CHANGE: 0, LEAVE_NOT: 1, DESELECT: 2 } as const;
+/** KFieldOption::LIMIT_OPTION (CommonPacket.h L4992); 99 U2-3: anything else → LO_HIGH */
+const LIMIT_OPTIONS = new Set([10, 25, 35]);
+const LO_HIGH = 35;
+/** EGS_FIELD_UNIT_SYNC_DATA_NOT gap (TM_FIELD_SYNC_GAP, GSUserField L494) */
+const FIELD_SYNC_GAP_MS = 1500;
+/** KFieldManager: user limit of one field (Field.cpp EnterField) */
+const FIELD_MAX_USER = 3000;
+
+const gameDataCache = new Map<string, GameData>();
+/** GameData is immutable after load; tests start many servers on the same directory */
+function loadGameData(dir: string): GameData {
+  let g = gameDataCache.get(dir);
+  if (!g) { g = GameData.load(dir); gameDataCache.set(dir, g); }
+  return g;
+}
+
+export class GSUser {
+  state = GS.INIT;
+  userUid = 0;
+  userId = '';
+  authLevel = 0;
+  account?: KAccountInfo;
+  accCount = new Map<number, number>();
+  machineId = '';
+  p2p = { ip: '', port: 0, internalIP: '', internalPort: 0 };
+  charUid = 0n;
+  reportDisconnectToLogin = true;
+  loginEntry?: LoginEntry;
+  sentSeqCountHack = false;
+  /** selected unit (charUid ≠ 0n) */
+  unit?: SelectedUnit;
+  /** m_iMapID / m_iFieldUID / m_kFieldOption */
+  mapId = 0;
+  fieldUid = 0n;
+  limitOption = LO_HIGH;
+  /** m_kTimer[TM_FIELD_SYNC_GAP]: KTimer starts at construction */
+  lastFieldSync = Date.now();
+  /** CheckTradeBlockUnit (Tick) as a one-shot timer at m_tReleaseTradeBlockTime */
+  tradeBlockTimer?: ReturnType<typeof setTimeout>;
+  /** m_iRoomUID (KncUid with the room type in bits 40–47); 0 = not in a room */
+  roomUid = 0n;
+  /** KUserDungeonManager::SetDungeonGameInfo (dungeon id, difficulty, mode) */
+  dungeonGame = { id: 0, difficulty: 0, mode: 0 };
+  /** KUserDungeonManager play count (PLAY_START_NOT) */
+  dungeonPlayCount = 0;
+  /** KRepeatEventFilter: REQ ids waiting for their ACK */
+  private pending = new Map<number, number>(); // ackId -> reqId
+  constructor(readonly s: Session, readonly gs: GameServer) {}
+
+  /** SendPacket; clears the repeat filter for this ACK id */
+  send(id: number, value?: unknown) { this.pending.delete(id); this.s.send(id, value); }
+
+  /** VERIFY_STATE: log only */
+  verify(...states: GS[]): boolean {
+    if (states.includes(this.state)) return true;
+    this.s.log.warn(`wrong state ${this.state}, allowed ${states.join('|')}`);
+    return false;
+  }
+
+  /** _VERIFY_STATE_REPEAT_FILTER (GSUser.h L230): repeat → drop; wrong state → ACK{ERR_WRONG_STATE_00} */
+  verifyRepeat(reqId: number, ackId: number, ...states: GS[]): boolean {
+    if (this.pending.has(ackId)) { this.s.log.warn(`repeat event filtered: ${reqId}`); return false; }
+    this.pending.set(ackId, reqId);
+    if (states.includes(this.state)) return true;
+    this.s.log.warn(`wrong state ${this.state} for ${reqId}, return ack`);
+    this.sendAckOK(ackId, ERR.ERR_WRONG_STATE_00);
+    return false;
+  }
+
+  /** send an ACK whose struct starts with m_iOK, rest default */
+  sendAckOK(ackId: number, iOK: number) {
+    const d = payloadDesc(ackId);
+    this.send(ackId, typeof d === 'string' && d !== '' ? make(d, { m_iOK: iOK }) : undefined);
+  }
+
+  hackReport(type: number) { this.send(EV.EGS_SERVER_CHECK_HACK_USER_REQ, { m_cHackingCheckType: type }); }
+
+  /** KGSUser::Kick — no packet to the client (doc 09 §11.1) */
+  kick(code: number) {
+    if (code === ERR.ERR_USER_REGISTRATION_00) this.reportDisconnectToLogin = false;
+    this.s.destroy(`kick ${code}`);
+  }
+}
+
+export class GameServer {
+  private srv?: Server;
+  private udp?: NCUDP;
+  readonly users = new Set<GSUser>();
+  /** KActorManager by UserUID (after UpdateUID) */
+  readonly actors = new Map<number, GSUser>();
+  /** client script tables (06 §2.4, data/gamedata) */
+  readonly gd: GameData;
+  readonly fields: FieldManager;
+  readonly tr: TRServer;
+  /** in-process Center rooms (doc 11) */
+  readonly rooms: RoomManager;
+
+  constructor(readonly cfg: Config, readonly gcfg: GameServerCfg, readonly accounts: AccountDB, readonly game: GameDB, readonly login: LoginUserList) {
+    this.gd = loadGameData(cfg.server.gameDataDir || defaultGameDataDir());
+    // field events go through the TCP relay (09 §13.5, TRWorkerThread)
+    this.fields = new FieldManager(this.gd.fields.values(), (uids, id, body) => this.tr.deliver(uids, id, body), FIELD_MAX_USER);
+    // 99 U2-1: REG_UID only for a unit selected on this GS by a connection from the same IP
+    this.tr = new TRServer({
+      canRegister: (unitUid, ip) => {
+        for (const u of this.users) if (u.unit && u.charUid === unitUid && u.s.remoteIP === ip) return true;
+        return false;
+      },
+    }, cfg.tr.timeoutSec);
+    this.rooms = new RoomManager({
+      dungeons: this.gd.dungeon, limitsLevel: this.gd.sysVal.limitsLevel,
+      relayIP: cfg.server.publicIP, relayPort: gcfg.udpPort, cnIP: cfg.server.publicIP,
+    }, gcfg.serverUID);
+  }
+
+  /** NCUDP relay (doc 10 §4.3, tests) */
+  get relay() { return this.udp?.relay; }
+
+  get currentUser() { return this.users.size; }
+
+  async start() {
+    const { cfg, gcfg } = this;
+    this.srv = await listen(cfg.server.bindIP, gcfg.port, {
+      name: 'game', authFailLimit: cfg.net.gsAuthFailLimit, checkSequenceNum: cfg.net.checkSequenceNum,
+      heartbeatMs: cfg.net.heartbeatSec * 1000, spi0Key: cfg.server.spi0Key,
+    }, s => this.accept(s));
+    log.info(`GS ${gcfg.serverUID} (channel ${gcfg.channelID}) listening on ${cfg.server.bindIP}:${gcfg.port}`);
+    if (gcfg.udpPort) {
+      // 99 U2: relay binding only for a unit in a room on this GS, from the IP of its TCP connection;
+      // forwarding only between members of the same room
+      this.udp = await startNCUDP(cfg.server.bindIP, gcfg.udpPort, i => this.onPortCheck(i), {
+        canBind: (unitUid, ip) => {
+          for (const u of this.users) if (u.unit && u.charUid === unitUid && u.roomUid !== 0n && u.s.remoteIP === ip) return !!this.rooms.get(u.roomUid)?.user(unitUid);
+          return false;
+        },
+        sameRoom: (a, b) => { const r = this.rooms.roomOfUnit(a); return !!r && !!r.user(b); },
+      });
+    }
+    await this.tr.start(cfg.server.bindIP, cfg.tr.port);
+    this.rooms.start();
+  }
+
+  stop() { this.srv?.close(); this.udp?.sock.close(); this.tr.stop(); this.rooms.stop(); for (const u of this.users) u.s.destroy('server stop'); }
+
+  private accept(s: Session) {
+    const u = new GSUser(s, this);
+    this.users.add(u);
+    s.onClose = reason => this.onDestroy(u, reason);
+    s.onEvent = ev => {
+      switch (ev.id) {
+        case EV.EGS_CONNECT_REQ: return this.onConnect(u, decodeEvent<KEGS_CONNECT_REQ>(ev));
+        case EV.EGS_VERIFY_ACCOUNT_REQ: return this.onVerifyAccount(u, decodeEvent<KUserAuthenticateReq>(ev));
+        case EV.EGS_CHECK_MACHINE_ID_REQ: return this.onCheckMachineID(u, decodeEvent<KEGS_CHECK_MACHINE_ID_REQ>(ev));
+        case EV.EGS_GET_CREATE_UNIT_TODAY_COUNT_REQ: return this.onCreateUnitTodayCount(u);
+        case EV.EGS_STATE_CHANGE_SERVER_SELECT_REQ: return this.onStateChangeServerSelect(u);
+        case EV.EGS_CURRENT_TIME_REQ: return this.onCurrentTime(u);
+        case EV.EGS_SELECT_SERVER_SET_REQ: return this.onSelectServerSet(u);
+        case EV.EGS_CHARACTER_LIST_REQ: return this.onCharacterList(u);
+        case EV.EGS_CLIENT_QUIT_REQ: return this.onClientQuit(u, decodeEvent<KEGS_CLIENT_QUIT_REQ>(ev));
+        case EV.EGS_KOM_FILE_CHECK_LOG_REQ: return s.log.info('EGS_KOM_FILE_CHECK_LOG_REQ (log only, U4)');
+        case EV.E_CHECK_SEQUENCE_COUNT_NOT: return this.onCheckSequenceCount(u);
+        case EV.EGS_DISCONNECT_FOR_SERVER_SELECT_REQ: return this.onDisconnectForServerSelect(u);
+        // ---- 1b ----
+        case EV.EGS_CREATE_NEW_UNIT_REQ: return this.onCreateNewUnit(u, decodeEvent<KEGS_CREATE_NEW_UNIT_REQ>(ev));
+        case EV.EGS_ENTRY_POINT_DELETE_UNIT_REQ: return this.onDeleteUnit(u, decodeEvent<KEGS_ENTRY_POINT_DELETE_UNIT_REQ>(ev));
+        case EV.EGS_ENTRY_POINT_CHECK_NICK_NAME_REQ: return this.onCheckNickName(u, decodeEvent<KEGS_ENTRY_POINT_CHECK_NICK_NAME_REQ>(ev));
+        case EV.EGS_ENTRY_POINT_CHANGE_NICK_NAME_REQ: return this.onChangeNickName(u, decodeEvent<KEGS_ENTRY_POINT_CHANGE_NICK_NAME_REQ>(ev));
+        case EV.EGS_SELECT_UNIT_REQ: return this.onSelectUnit(u, decodeEvent<KEGS_SELECT_UNIT_REQ>(ev));
+        case EV.EGS_GET_MY_INVENTORY_REQ: return this.onGetMyInventory(u);
+        case EV.EGS_STATE_CHANGE_FIELD_REQ: return this.onStateChangeField(u, decodeEvent<KEGS_STATE_CHANGE_FIELD_REQ>(ev));
+        case EV.EGS_FIELD_LOADING_COMPLETE_REQ: return this.onFieldLoadingComplete(u, decodeEvent<KEGS_FIELD_LOADING_COMPLETE_REQ>(ev));
+        case EV.EGS_FIELD_UNIT_SYNC_DATA_NOT: return this.onFieldUnitSync(u, decodeEvent<KEGS_FIELD_UNIT_SYNC_DATA_NOT>(ev));
+        case EV.EGS_LEAVE_FIELD_NOT: return this.onLeaveFieldNot(u);
+        case EV.EGS_OPTION_UPDATE_REQ: return this.onOptionUpdate(u, decodeEvent<KEGS_OPTION_UPDATE_REQ>(ev));
+        // ---- U8 tutorial dungeon (doc 11) ----
+        case EV.EGS_CREATE_TUTORIAL_ROOM_REQ: return this.onCreateTutorialRoom(u, decodeEvent<KEGS_CREATE_TUTORIAL_ROOM_REQ>(ev));
+        case EV.EGS_STATE_CHANGE_GAME_START_REQ: return this.onGameStart(u, decodeEvent<KEGS_STATE_CHANGE_GAME_START_REQ>(ev));
+        case EV.EGS_GAME_LOADING_REQ: return this.onGameLoading(u, decodeEvent<KEGS_GAME_LOADING_REQ>(ev));
+        case EV.EGS_DUNGEON_STAGE_LOAD_REQ: return this.onDungeonStageLoad(u, decodeEvent<KEGS_DUNGEON_STAGE_LOAD_REQ>(ev));
+        case EV.EGS_DUNGEON_STAGE_LOAD_COMPLETE_REQ: return this.onRoomForward(u, EV.EGS_DUNGEON_STAGE_LOAD_COMPLETE_REQ, EV.EGS_DUNGEON_STAGE_LOAD_COMPLETE_ACK, r => r.stageLoadComplete(u.charUid));
+        case EV.EGS_DUNGEON_SUB_STAGE_OPEN_REQ: {
+          const req = decodeEvent<KEGS_DUNGEON_SUB_STAGE_OPEN_REQ>(ev);
+          return this.onRoomForward(u, EV.EGS_DUNGEON_SUB_STAGE_OPEN_REQ, EV.EGS_DUNGEON_SUB_STAGE_OPEN_ACK, r => r.subStageOpen(u.charUid, req.m_iSubStageID));
+        }
+        case EV.EGS_DUNGEON_SUB_STAGE_GO_NEXT_REQ: {
+          const req = decodeEvent<KEGS_DUNGEON_SUB_STAGE_GO_NEXT_REQ>(ev);
+          return this.onRoomForward(u, EV.EGS_DUNGEON_SUB_STAGE_GO_NEXT_REQ, EV.EGS_DUNGEON_SUB_STAGE_GO_NEXT_ACK, r => r.subStageGoNext(u.charUid, req.m_iBeforeStageID, req.m_iNextStageID));
+        }
+        case EV.EGS_DUNGEON_SUB_STAGE_LOAD_COMPLETE_REQ: {
+          const req = decodeEvent<KEGS_DUNGEON_SUB_STAGE_LOAD_COMPLETE_REQ>(ev);
+          return this.onRoomForward(u, EV.EGS_DUNGEON_SUB_STAGE_LOAD_COMPLETE_REQ, EV.EGS_DUNGEON_SUB_STAGE_LOAD_COMPLETE_ACK, r => r.subStageLoadComplete(u.charUid, req.m_iSubStageID));
+        }
+        case EV.EGS_DUNGEON_SUB_STAGE_CLEAR_REQ: {
+          const req = decodeEvent<KEGS_DUNGEON_SUB_STAGE_CLEAR_REQ>(ev);
+          return this.onRoomForward(u, EV.EGS_DUNGEON_SUB_STAGE_CLEAR_REQ, EV.EGS_DUNGEON_SUB_STAGE_CLEAR_ACK, r => r.subStageClear(u.charUid, req.m_iClearConditionIndex));
+        }
+        case EV.EGS_NPC_UNIT_CREATE_REQ: return this.onNpcUnitCreate(u, decodeEvent<KEGS_NPC_UNIT_CREATE_REQ>(ev));
+        case EV.EGS_NPC_UNIT_DIE_REQ: return this.onNpcUnitDie(u, decodeEvent<KEGS_NPC_UNIT_DIE_REQ>(ev));
+        case EV.EGS_LEAVE_ROOM_REQ: return this.onLeaveRoom(u, decodeEvent<KEGS_LEAVE_ROOM_REQ>(ev));
+        default: s.log.warn(`unhandled event ${ev.id}`);
+      }
+    };
+  }
+
+  // ---- §5.1 EGS_CONNECT -----------------------------------------------------------------------
+
+  private onConnect(u: GSUser, req: KEGS_CONNECT_REQ) {
+    if (!u.verify(GS.INIT)) return;
+    if (req.m_wstrVersion !== this.cfg.server.clientVersion) {
+      u.s.log.warn(`client version mismatch: '${req.m_wstrVersion}' != '${this.cfg.server.clientVersion}'`);
+      u.hackReport(HCT.CHECK_GAME_VERSION);
+      u.send(EV.EGS_CONNECT_ACK, { m_iOK: ERR.ERR_CONNECT_00 });
+      return u.s.destroy('version mismatch');
+    }
+    const maxUser = Math.max(1, this.gcfg.maxUser);
+    if (this.users.size - 1 >= maxUser) {
+      u.send(EV.EGS_CONNECT_ACK, { m_iOK: ERR.ERR_CONNECT_04 });
+      return u.s.destroy('server full');
+    }
+    u.send(EV.EGS_CONNECT_ACK, { m_iOK: ERR.NET_OK, m_UDPPort: this.gcfg.udpPort, m_iChannelID: this.gcfg.channelID });
+  }
+
+  // ---- §5.2 EGS_VERIFY_ACCOUNT ----------------------------------------------------------------
+
+  private onVerifyAccount(u: GSUser, req: KUserAuthenticateReq) {
+    if (!u.verifyRepeat(EV.EGS_VERIFY_ACCOUNT_REQ, EV.EGS_VERIFY_ACCOUNT_ACK, GS.INIT)) return;
+    req.m_bDebugAuth = false;
+    if (isInvalidMarkIn(req.m_wstrUserID)) return u.sendAckOK(EV.EGS_VERIFY_ACCOUNT_ACK, ERR.ERR_ODBC_00);
+    u.machineId = req.m_strMachineID; // MachineIDDuplicateCheck = False in HK
+
+    // ---- Login AccountDB: ELG_NEXON_USER_AUTHENTICATE_REQ (LDB L135) ----
+    const r = this.loginAuthenticate(req.m_wstrUserID, req.m_wstrPasswd);
+
+    // ---- GS: ELG_NEXON_USER_AUTHENTICATE_ACK (GSUserSession L347 / OnNexonUserAuthenticateAck) ----
+    if (r.iOK !== ERR.NET_OK) {
+      u.send(EV.EGS_VERIFY_ACCOUNT_ACK, make('KEGS_VERIFY_ACCOUNT_ACK', { m_iOK: r.iOK === ERR.ERR_ACCOUNT_BLOCK_00 ? ERR.NET_OK : r.iOK, m_kAccountInfo: r.account }));
+      return u.s.destroy(`verify account failed ${r.iOK}`);
+    }
+    const acc = r.account!;
+    const userUid = Number(acc.m_nUserUID);
+    const other = this.actors.get(userUid);
+    if (other && other !== u) {
+      u.hackReport(HCT.CHECK_OVERLAP_ACCOUNT);
+      u.sendAckOK(EV.EGS_VERIFY_ACCOUNT_ACK, ERR.ERR_VERIFY_00);
+      other.s.destroy('overlap account (old)');
+      return u.s.destroy('overlap account (new)');
+    }
+    // UpdateUID + account fields
+    u.userUid = userUid;
+    u.s.uid = BigInt(userUid);
+    u.userId = req.m_wstrUserID;
+    u.authLevel = acc.m_iAuthLevel === UAL.SUPERDEVELOPER ? UAL.DEVELOPER : acc.m_iAuthLevel;
+    acc.m_iAuthLevel = u.authLevel;
+    u.account = acc;
+    u.accCount = r.accCount;
+    this.actors.set(userUid, u);
+
+    u.send(EV.EGS_VERIFY_ACCOUNT_ACK, make('KEGS_VERIFY_ACCOUNT_ACK', {
+      m_iOK: ERR.NET_OK, m_kAccountInfo: acc, m_cHackingUserType: r.hackType, m_wstrAdURL: '',
+      m_bSex: false, m_uiAge: 0, m_uiNexonSN: userUid, m_wstrClientIP: u.s.remoteIP, m_uChannelCode: req.m_iChannelingCode & 0xff, m_wstrChannelUserID: '',
+    }));
+    u.state = GS.UID_UPDATED; // I_TO_UID_UPDATED
+
+    // AccountDB: keyboard mapping / chat option (forwarded as-is)
+    try {
+      u.send(EV.EGS_KEYBOARD_MAPPING_INFO_NOT, { m_iOK: ERR.NET_OK, m_kKeyboardMappingInfo: { m_mapKeyboardMappingInfo: this.accounts.P_MUserKeyBoard_GET(userUid) } });
+      u.send(EV.EGS_CHAT_OPTION_INFO_NOT, { m_iOK: ERR.NET_OK, m_mapChatOptionSetInfo: this.accounts.P_MChatOption_GET(userUid) });
+    } catch (e) {
+      u.s.log.error('keyboard/chat option DB error:', e);
+    }
+
+    // ---- Login: ELG_REGISTER_USER_REQ (LoginUser.cpp L1035) → GS ELG_REGISTER_USER_ACK ----
+    this.registerUser(u);
+  }
+
+  /** LoginAccountDBThread ELG_NEXON_USER_AUTHENTICATE_REQ with KogOTP (doc 09 §5.2, 13 §3.1) */
+  private loginAuthenticate(userId: string, otp: string): { iOK: number; account?: KAccountInfo; hackType: number; accCount: Map<number, number> } {
+    const res = { iOK: ERR.ERR_UNKNOWN as number, account: undefined as KAccountInfo | undefined, hackType: 0, accCount: new Map<number, number>() };
+    try {
+      const a = this.accounts.mup_auth_user(userId);
+      if (!a) return res;
+      switch (a.iOK) {
+        case 0: break;
+        case -1: res.iOK = ERR.ERR_VERIFY_04; return res;
+        case -2: res.iOK = ERR.ERR_VERIFY_05; return res;
+        case -3: res.iOK = ERR.ERR_VERIFY_06; return res;
+        default: return res;
+      }
+      res.account = make<KAccountInfo>('KAccountInfo', {
+        m_nUserUID: BigInt(a.userUid), m_wstrID: userId, m_wstrName: a.name, m_iAuthLevel: a.authLevel, m_bInternalUser: a.internalUser,
+        m_kAccountOption: { m_bPlayGuide: a.playGuide },
+        m_kAccountBlockInfo: { m_wstrEndTime: a.blockEnd ? fmtLocal(a.blockEnd) : '', m_wstrBlockReason: a.blockReason },
+        m_bIsRecommend: a.isRecommend, m_bIsGuestUser: false,
+        m_wstrRegDate: fmtLocal(a.regDate), m_wstrLastLogin: a.lastLogin ? fmtLocal(a.lastLogin) : '',
+      });
+      if (!this.accounts.mup_verify_user_otp(a.userUid, otp)) return res; // ERR_UNKNOWN (13 §9 #10)
+      const newOtp = makeOTP();
+      this.accounts.mup_update_user_otp(a.userUid, newOtp); // throws → ERR_UNKNOWN (13 §9 #11)
+      res.account.m_wstrOTP = newOtp;
+      res.hackType = this.accounts.mup_get_hackerlist(a.userUid);
+      res.accCount = this.accounts.mup_get_UserUID_Count(a.userUid);
+      res.iOK = ERR.NET_OK;
+    } catch (e) {
+      log.error('loginAuthenticate DB error:', e);
+      res.iOK = ERR.ERR_UNKNOWN;
+    }
+    return res;
+  }
+
+  private registerUser(u: GSUser) {
+    let iOK: number = ERR.NET_OK;
+    if (this.accounts.isAccountBlocked(u.userUid, BLOCK_TYPE.REJECTED)) iOK = ERR.ERR_ACCOUNT_BLOCK_00;
+    else if (this.cfg.gameplay.machineIDBlock && u.machineId && this.accounts.isBlockedMachineID(u.machineId)) iOK = ERR.ERR_CHECK_MACHINE_ID_00;
+    else {
+      const entry: LoginEntry = {
+        userUid: u.userUid, userId: u.userId, gsUid: this.gcfg.serverUID, channelId: this.gcfg.channelID, machineId: u.machineId,
+        kick: code => u.kick(code),
+      };
+      iOK = this.login.regUser(entry, gsUid => gsUid === this.gcfg.serverUID);
+      if (iOK === ERR.NET_OK) u.loginEntry = entry;
+    }
+    if (iOK !== ERR.NET_OK) return u.kick(iOK); // Login → E_KICK_USER_NOT to the new GS user
+    try { this.accounts.mup_update_islogin(u.userUid, true); } catch (e) { log.error('mup_update_islogin:', e); }
+
+    // GS ELG_REGISTER_USER_ACK (GSUserSession L548)
+    if (!u.verify(GS.UID_UPDATED)) return;
+    u.state = GS.LOGINED; // I_TO_LOGINED
+    u.send(EV.ENX_USER_LOGIN_NOT, { m_bIsGameBang: false, m_kPcBangReward: { m_iPcBangType: -1 } });
+    try { this.accounts.mup_update_login_time(u.userUid); } catch (e) { log.error('mup_update_login_time:', e); }
+  }
+
+  // ---- §11.2 EGS_CHECK_MACHINE_ID (no state restriction in the original) ------------------------
+
+  private onCheckMachineID(u: GSUser, req: KEGS_CHECK_MACHINE_ID_REQ) {
+    const mid = req.m_strMachineID;
+    if (!this.cfg.gameplay.machineIDBlock) return u.send(EV.EGS_CHECK_MACHINE_ID_ACK, { m_iOK: ERR.NET_OK, m_strMachineID: mid });
+    if (mid.length === 0 || mid.length > 24 || isInvalidMarkInForMachineID(mid) || !checkValidMachineID(mid)) {
+      u.hackReport(HCT.CHECK_MACHINE_ID);
+      return u.kick(ERR.ERR_CHECK_MACHINE_ID_00);
+    }
+    // Login ELG_CHECK_MACHINE_ID_REQ → ACK
+    const blocked = this.accounts.isBlockedMachineID(mid);
+    u.machineId = mid;
+    if (blocked) {
+      u.hackReport(HCT.CHECK_BLOCK_MACHINE_ID);
+      return u.kick(ERR.ERR_CHECK_MACHINE_ID_00);
+    }
+    u.send(EV.EGS_CHECK_MACHINE_ID_ACK, { m_iOK: ERR.NET_OK, m_strMachineID: mid });
+  }
+
+  // ---- §12.4 EGS_GET_CREATE_UNIT_TODAY_COUNT --------------------------------------------------
+
+  private onCreateUnitTodayCount(u: GSUser) {
+    let n = 0;
+    try { if (u.userUid > 0) n = this.game.P_GUnit_CreateCNT_GET(u.userUid); } catch (e) { log.error('P_GUnit_CreateCNT_GET:', e); }
+    u.send(EV.EGS_GET_CREATE_UNIT_TODAY_COUNT_ACK, { m_iUserUID: BigInt(u.userUid), m_mapCreateCharCountToday: new Map([[this.cfg.server.serverGroupID, n]]) });
+  }
+
+  // ---- §5.4 UDP port check --------------------------------------------------------------------
+
+  private onPortCheck(i: PortCheckInfo) {
+    const u = this.actors.get(Number(i.userUid));
+    if (!u) return;
+    u.p2p = { ip: i.ip, port: i.port, internalIP: i.internalIP, internalPort: i.internalPort };
+    u.s.log.debug(`P2P address ${i.ip}:${i.port} (internal ${i.internalIP}:${i.internalPort})`);
+  }
+
+  // ---- §6 server select -----------------------------------------------------------------------
+
+  private onStateChangeServerSelect(u: GSUser) {
+    if (!u.verify(GS.LOGINED, GS.FIELD_MAP, GS.ROOM)) return;
+    if (u.state === GS.LOGINED) {
+      u.send(EV.EGS_STATE_CHANGE_SERVER_SELECT_ACK, { m_iOK: ERR.NET_OK });
+    } else {
+      // FIELD_MAP / ROOM (S_ROOM → I_TO_FIELD_MAP first): OnDeselectUnit → DBE_UPDATE_UNIT_INFO_ACK sends the ACK
+      // (§11.3/§11.4); the save is synchronous here, so the order (save, then ACK) is the same.
+      if (u.state === GS.ROOM) u.state = GS.FIELD_MAP;
+      this.deselectUnit(u, LEAVE_FIELD_REASON.DESELECT);
+      u.send(EV.EGS_STATE_CHANGE_SERVER_SELECT_ACK, { m_iOK: ERR.NET_OK });
+    }
+    u.state = GS.SERVER_SELECT; // I_TO_SERVER_SELECT
+  }
+
+  /** GSUserGameCommon L6232 — no state check in the original */
+  private onCurrentTime(u: GSUser) {
+    const now = nowSec();
+    u.send(EV.EGS_CURRENT_TIME_ACK, { m_wstrCurrentTime: fmtLocal(now), m_tCurrentTime: BigInt(now) });
+  }
+
+  /** GSUserSession L2166. m_ServerSetID is uninitialised on the client and never read (09 §9.3). */
+  private onSelectServerSet(u: GSUser) {
+    if (!u.verify(GS.SERVER_SELECT)) return;
+    const block = u.account?.m_kAccountBlockInfo ?? { m_wstrEndTime: '', m_wstrBlockReason: '' };
+    if (u.authLevel <= UAL.BLOCKED_2 && u.authLevel >= UAL.BLOCKED_9) {
+      u.send(EV.EGS_SELECT_SERVER_SET_ACK, { m_iOK: ERR.ERR_VERIFY_11, m_wstrIP: '', m_usPort: 0, m_kAccountBlockInfo: block });
+      return u.s.destroy('blocked account');
+    }
+    u.send(EV.EGS_SELECT_SERVER_SET_ACK, { m_iOK: ERR.NET_OK, m_wstrIP: this.cfg.server.publicIP, m_usPort: this.gcfg.port, m_kAccountBlockInfo: block });
+  }
+
+  /** GSUserGameCommon L10515 → DBE_CHARACTER_LIST_REQ + DBE_GET_SECOND_SECURITY_INFO_REQ → MY_UNIT_AND_INVENTORY */
+  private onCharacterList(u: GSUser) {
+    if (!u.verifyRepeat(EV.EGS_CHARACTER_LIST_REQ, EV.EGS_CHARACTER_LIST_ACK, GS.LOGINED, GS.SERVER_SELECT)) return;
+    const group = this.cfg.server.serverGroupID;
+    let slots = 0, list: (KUnitInfo | undefined)[] = [];
+    try {
+      slots = this.game.gup_get_user_info(u.userUid, u.userId, this.cfg.gameplay.unitSlotsDefault);
+      list = this.game.P_GUnit_Userinfo_GET(u.userUid).map(r => this.unitInfoFromListRow(u, r));
+    } catch (e) {
+      u.s.log.error('character list DB error:', e);
+      return u.sendAckOK(EV.EGS_CHARACTER_LIST_ACK, ERR.ERR_ODBC_01);
+    }
+    // templet NULL → goto end_proc with ERR_CREATE_UNIT_03 (both lists fail the same way)
+    if (list.some(x => x === undefined)) {
+      u.sendAckOK(EV.EGS_CHARACTER_LIST_ACK, ERR.ERR_CREATE_UNIT_03);
+      return u.sendAckOK(EV.EGS_MY_UNIT_AND_INVENTORY_INFO_LIST_ACK, ERR.ERR_CREATE_UNIT_03);
+    }
+    const units = list as KUnitInfo[];
+    u.send(EV.EGS_CHARACTER_LIST_ACK, {
+      m_iOK: ERR.NET_OK, m_mapServerGroupUnitSlot: new Map([[group, slots]]), m_mapServerGroupUnitInfo: new Map([[group, units]]), m_strUserID: u.userId,
+    });
+
+    // DBE_GET_SECOND_SECURITY_INFO_ACK (USec L376): HK has SERV_DISABLE_SECOND_SECURITY; default off (99 U6)
+    const spw = this.accounts.mup_get_second_pw_Info(u.userUid);
+    if (spw.use && spw.failed >= 10) {
+      u.send(EV.EGS_SECOND_SECURITY_INFO_NOT, { m_iOK: ERR.ERR_SECOND_SECURITY_AUTH_FAILED_LIMIT, m_bUseSecondPW: true });
+    } else {
+      u.send(EV.EGS_SECOND_SECURITY_INFO_NOT, { m_iOK: ERR.NET_OK, m_bUseSecondPW: spw.use });
+      if (spw.use && u.state === GS.SERVER_SELECT) u.state = GS.CHECK_SECOND_PW;
+    }
+    // DBE_MY_UNIT_AND_INVENTORY_INFO_LIST_REQ
+    u.send(EV.EGS_MY_UNIT_AND_INVENTORY_INFO_LIST_ACK, { m_iOK: ERR.NET_OK, m_nUnitSlot: slots, m_vecUnitInfo: units, m_bSharingBank: this.game.P_GBankShare_CHK(u.userUid) === 0 });
+  }
+
+  /**
+   * KUnitInfo for the character lists (EGS_CHARACTER_LIST_ACK GSUserGameCommon L6395 and
+   * DBE_MY_UNIT_AND_INVENTORY_INFO_LIST_ACK L116 do the same): owner, P2P address, level from the ExpTable,
+   * Now/Next base EXP, StatTable added to the DB stats, boss-field LastPos → possible village (the list has no
+   * dungeon-clear data, so the empty set is used like the original), PvP rank for the client.
+   * Templet NULL → undefined (the whole ACK fails with ERR_CREATE_UNIT_03).
+   */
+  private unitInfoFromListRow(u: GSUser, r: UnitListRow): KUnitInfo | undefined {
+    if (!this.gd.unitTemplets.has(r.unit_class)) { u.s.log.error(`character list: no unit templet for class ${r.unit_class}`); return undefined; }
+    const level = this.gd.checkLevelUp(1, r.exp);
+    const st = this.gd.unitStat(r.unit_class, level);
+    const lastPos: KLastPositionInfo = { m_iMapID: r.map_id, m_ucLastTouchLineIndex: r.last_touch_line & 0xff, m_usLastPosValue: r.last_pos_value & 0xffff, m_bIgnoreLastTouch: false };
+    if (this.gd.isBossFieldID(lastPos.m_iMapID)) {
+      lastPos.m_iMapID = this.gd.possibleEnterVillageMapID(level, new Set());
+      lastPos.m_bIgnoreLastTouch = true;
+    }
+    const equipped = new Map<number, KInventoryItemInfo>();
+    for (const row of this.game.P_GItem_Equipped_Item_SEL(r.unit_uid)) equipped.set(row.slot_id, itemInfoFromRow(row));
+    return make<KUnitInfo>('KUnitInfo', {
+      m_iOwnerUserUID: BigInt(u.userUid), m_nUnitUID: BigInt(r.unit_uid), m_cUnitClass: r.unit_class, m_wstrNickName: r.nick,
+      m_wstrIP: u.p2p.ip, m_usPort: u.p2p.port, m_iED: r.ed, m_ucLevel: level, m_iEXP: r.exp,
+      m_iOfficialMatchCnt: r.official_match, m_cRank: pvpRankForClient(r.official_match, r.rank), m_iSPoint: r.spoint,
+      m_nNowBaseLevelEXP: this.gd.requireTotalExp(level), m_nNextBaseLevelEXP: this.gd.requireTotalExp(level + 1),
+      m_kStat: { m_iBaseHP: r.base_hp + st.hp, m_iAtkPhysic: r.atk_p + st.atkP, m_iAtkMagic: r.atk_m + st.atkM, m_iDefPhysic: r.def_p + st.defP, m_iDefMagic: r.def_m + st.defM },
+      m_kLastPos: lastPos, m_mapEquippedItem: equipped, m_wstrCSPointEndDate: '2000-01-01 00:00:00',
+      m_iPcBangType: -1, m_iNewYearMissionStepID: -1,
+    } satisfies Partial<KUnitInfo>);
+  }
+
+  // ---- §12 create / delete / nickname (1b) ----------------------------------------------------
+
+  /** nickname length in CP_ACP bytes must be 1..12 (09 §12.1-1) */
+  private nickLengthOK(nick: string): boolean {
+    const n = acpByteLength(nick, this.cfg.nickname.codepage);
+    return n >= 1 && n <= 12;
+  }
+  /** CheckIsValidString(FT_NICKNAME), skipped for GM and above (09 §12.1-2) */
+  private nickFilterOK(u: GSUser, nick: string): boolean {
+    return u.authLevel >= UAL.GM || this.gd.isValidNickName(nick);
+  }
+  /**
+   * §12.0 server-group routing. The TS server has one GameDB: the packet group must be this server's
+   * group and that group must be SOLES/GAIA (the original's other branches send nothing; 99 U1 → error ACK).
+   */
+  private groupRoutable(group: number): boolean {
+    const g = this.cfg.server.serverGroupID;
+    return group === g && (g === 0 || g === 1);
+  }
+
+  /** UGC L6466 EGS_CREATE_NEW_UNIT_REQ → GDB L5292 → UGC L298 / ~L313 */
+  private onCreateNewUnit(u: GSUser, req: KEGS_CREATE_NEW_UNIT_REQ) {
+    if (!u.verifyRepeat(EV.EGS_CREATE_NEW_UNIT_REQ, EV.EGS_CREATE_UNIT_ACK, GS.SERVER_SELECT)) return;
+    const fail = (iOK: number, enableDate = '') =>
+      u.send(EV.EGS_CREATE_UNIT_ACK, make('KEGS_CREATE_UNIT_ACK', { m_iOK: iOK, m_kUnitInfo: make<KUnitInfo>('KUnitInfo', { m_iPcBangType: -1, m_iNewYearMissionStepID: -1 }), m_wstrEnableDate: enableDate }));
+    const nick = req.m_wstrNickName, cls = req.m_iClass;
+    if (!this.gd.unitTemplets.has(cls)) return fail(ERR.ERR_CREATE_UNIT_03);
+    if (!isInitNormalJob(cls)) return fail(ERR.ERR_CREATE_UNIT_11);
+    if (!this.nickLengthOK(nick)) return fail(ERR.ERR_CREATE_UNIT_04);
+    if (!this.nickFilterOK(u, nick)) return fail(ERR.ERR_CREATE_UNIT_08);
+    if (this.gd.pvpNpcNames.has(nick)) return fail(ERR.ERR_CREATE_UNIT_01);
+    if (isInvalidMarkIn(nick)) return fail(ERR.ERR_ODBC_00);
+    if (!this.groupRoutable(req.m_iServerGroup)) return fail(ERR.ERR_CREATE_UNIT_03);
+
+    // ---- GameDB: gup_create_unit + gup_get_unit_info_by_unituid + P_GUnitPVP_Season2_GET + set_promotion ----
+    const pi = this.cfg.pvp.initial;
+    let r: { iOK: number; unitUid: number; enableDate: number | null };
+    try {
+      const skills = this.gd.unitClassDefaultSkills(cls) ?? []; // class 9 has no AddDefaultSkill in HK → none
+      r = this.game.createUnit({
+        userUid: u.userUid, nick, unitClass: cls, perDay: this.cfg.gameplay.createUnitPerDay, startSpirit: this.cfg.gameplay.startSpirit,
+        pvp: { rating: pi.rating, kfactor: pi.kfactor, rank: computeNewPvpRank(PVPRANK.E, pi.rating) },
+        defaultSkills: skills, equipSlotA: skills.slice(0, 4),
+      });
+    } catch (e) {
+      u.s.log.error('gup_create_unit:', e);
+      return fail(ERR.ERR_ODBC_01);
+    }
+    if (r.iOK !== 0) {
+      // the SP row always carries EnableDate = ISNULL(NickDate, '2000-01-01 00:00') (09 §12.2)
+      const enable = r.enableDate === null ? NO_DATE : fmtLocal(r.enableDate);
+      switch (r.iOK) {
+        case -1: return fail(ERR.ERR_CREATE_UNIT_00, enable);
+        case -2: return fail(ERR.ERR_CREATE_UNIT_01, enable);
+        case -3: return fail(ERR.ERR_CREATE_UNIT_05, enable);
+        case -10: return fail(ERR.ERR_CREATE_UNIT_02, enable);
+        case -222: return fail(ERR.ERR_CREATE_UNIT_06, enable);
+        case -23: return fail(ERR.ERR_CREATE_UNIT_09, enable);
+        default: u.s.log.error(`gup_create_unit: undefined result ${r.iOK}`); return fail(ERR.ERR_CREATE_UNIT_02, enable); // 13 §4.2 (U1)
+      }
+    }
+    const info = this.game.gup_get_unit_info_by_unituid(r.unitUid);
+    if (!info) return fail(ERR.ERR_CREATE_UNIT_03);
+    const pvp = this.game.P_GUnitPVP_Season2_GET(r.unitUid);
+    if (!pvp) return fail(ERR.ERR_CREATE_UNIT_03);
+
+    // ---- GS: DBE_GAME_CREATE_UNIT_ACK / DBE_ACCOUNT_CREATE_UNIT_ACK (MessengerSN: not used, 09 §12.8) ----
+    if (!this.gd.unitTemplets.has(info.unit_class)) return fail(ERR.ERR_CREATE_UNIT_03); // A12: no second ACK
+    const level = this.gd.checkLevelUp(1, info.exp);
+    const st = this.gd.unitStat(info.unit_class, level);
+    const unitInfo = make<KUnitInfo>('KUnitInfo', ({
+      m_nUnitUID: BigInt(info.unit_uid), m_cUnitClass: info.unit_class, m_iEXP: info.exp, m_ucLevel: level, m_iED: info.ed,
+      m_kStat: { m_iBaseHP: info.base_hp + st.hp, m_iAtkPhysic: info.atk_p + st.atkP, m_iAtkMagic: info.atk_m + st.atkM, m_iDefPhysic: info.def_p + st.defP, m_iDefMagic: info.def_m + st.defM },
+      m_iSPoint: info.spoint, m_wstrNickName: info.nick, m_iSpirit: info.spirit,
+      m_iOfficialMatchCnt: pvp.official_match, m_iRating: pvp.rating, m_iMaxRating: pvp.max_rating, m_iRPoint: pvp.rpoint, m_iAPoint: pvp.apoint,
+      m_bIsWinBeforeMatch: !!pvp.win_before, m_cRank: pvpRankForClient(pvp.official_match, pvp.rank), m_iWin: pvp.win, m_iLose: pvp.lose,
+      m_fKFactor: pvp.kfactor, m_bIsRedistributionUser: !!pvp.redistribution, m_iPastSeasonWin: pvp.past_season_win,
+      m_nNowBaseLevelEXP: this.gd.requireTotalExp(level), m_nNextBaseLevelEXP: this.gd.requireTotalExp(level + 1),
+      m_iPcBangType: -1, m_iNewYearMissionStepID: -1,
+    }) satisfies Partial<KUnitInfo>);
+    u.send(EV.EGS_CREATE_UNIT_ACK, { m_iOK: ERR.NET_OK, m_kUnitInfo: unitInfo, m_vecSkillSlot: [], m_wstrEnableDate: r.enableDate === null ? NO_DATE : fmtLocal(r.enableDate) });
+    u.s.log.info(`unit created: ${info.unit_uid} '${info.nick}' class ${info.unit_class}`);
+  }
+
+  /** UGC L6576 EGS_ENTRY_POINT_DELETE_UNIT_REQ → GDB L5519 → UGC L448 → ADB L694 */
+  private onDeleteUnit(u: GSUser, req: KEGS_ENTRY_POINT_DELETE_UNIT_REQ) {
+    if (!u.verifyRepeat(EV.EGS_ENTRY_POINT_DELETE_UNIT_REQ, EV.EGS_DELETE_UNIT_ACK, GS.LOGINED, GS.SERVER_SELECT)) return;
+    const ack = (iOK: number, extra: Record<string, unknown> = {}) => u.send(EV.EGS_DELETE_UNIT_ACK, make('KEGS_DELETE_UNIT_ACK', { m_iOK: iOK, ...extra }));
+    // IsUseSecurity && !GetSuccessSecondSecurity → ACK{ERR_VERIFY_21, UnitUID, GuildUID 0}: while the second password
+    // is pending the state is CHECK_SECOND_PW, which the state filter above already rejects (99 U6: off by default).
+    // RelationshipType != RT_SOLO → ERR_DELETE_UNIT_06: no couples in v1.
+    if (!this.groupRoutable(req.m_iServerGroup)) return ack(ERR.ERR_DELETE_UNIT_05); // §12.0 (U1)
+    const uid = Number(req.m_iUnitUID);
+    let res: { iOK: number; extra: Record<string, unknown> };
+    try {
+      const info = Number.isSafeInteger(uid) && uid > 0 ? this.game.gup_get_unit_info_by_unituid(uid) : null;
+      if (!info) return ack(ERR.ERR_SELECT_UNIT_00, { m_iUnitUID: req.m_iUnitUID });
+      // another account's unit: gup_delete_unit returns -1; do not echo that unit's data
+      if (info.user_uid !== u.userUid) return ack(ERR.ERR_DELETE_UNIT_00, { m_iUnitUID: req.m_iUnitUID });
+      const extra = { m_iUnitUID: req.m_iUnitUID, m_uiKNMSerialNum: 0, m_iGuildUID: 0, m_wstrNickName: info.nick, m_ucLevel: info.level, m_cUnitClass: info.unit_class };
+      // gup_get_my_guild_info: no guilds in v1
+      const rc = this.game.gup_delete_unit(u.userUid, uid);
+      res = { iOK: rc === 0 ? ERR.NET_OK : rc === -1 ? ERR.ERR_DELETE_UNIT_00 : rc === -2 ? ERR.ERR_DELETE_UNIT_06 : ERR.ERR_DELETE_UNIT_05, extra };
+    } catch (e) {
+      u.s.log.error('gup_delete_unit:', e);
+      return ack(ERR.ERR_ODBC_01, { m_iUnitUID: req.m_iUnitUID });
+    }
+    if (res.iOK === ERR.NET_OK) u.s.log.info(`unit deleted: ${uid}`);
+    ack(res.iOK, res.extra);
+  }
+
+  /** UGC L6655 (no state check, no repeat filter) → GDB L14683 */
+  private onCheckNickName(u: GSUser, req: KEGS_ENTRY_POINT_CHECK_NICK_NAME_REQ) {
+    const ack = (iOK: number, nick = '') => u.send(EV.EGS_ENTRY_POINT_CHECK_NICK_NAME_ACK, { m_iOK: iOK, m_iUnitUID: 0n, m_wstrNickName: nick });
+    const nick = req.m_wstrNickName;
+    if (!this.nickLengthOK(nick)) return ack(ERR.ERR_RESTORE_NICK_NAME_06);
+    if (!this.nickFilterOK(u, nick)) return ack(ERR.ERR_RESTORE_NICK_NAME_05);
+    if (isInvalidMarkIn(nick)) return ack(ERR.ERR_RESTORE_NICK_NAME_05);
+    if (!this.groupRoutable(req.m_iServerGroup)) {
+      // GS group neither SOLES nor GAIA → the original's default branch (ERR_HERO_PVP_USER_LIST_01);
+      // otherwise no branch matched and nothing was sent → 09 §12.0 / U1: ERR_RESTORE_NICK_NAME_04
+      const g = this.cfg.server.serverGroupID;
+      return ack(g === 0 || g === 1 ? ERR.ERR_RESTORE_NICK_NAME_04 : ERR.ERR_HERO_PVP_USER_LIST_01);
+    }
+    let rc: number;
+    try { rc = this.game.gup_check_nickname(nick); } catch (e) { u.s.log.error('gup_check_nickname:', e); return ack(ERR.ERR_ODBC_01, nick); }
+    // unknown values were passed through unchanged in the original; 13 §4.4 / U1 → _04
+    ack(rc === 0 ? ERR.NET_OK : rc === -1 ? ERR.ERR_RESTORE_NICK_NAME_02 : rc === -2 ? ERR.ERR_RESTORE_NICK_NAME_03 : ERR.ERR_RESTORE_NICK_NAME_04, nick);
+  }
+
+  /** UGC L6776 (SERVER_SELECT, repeat filter on EGS_CHANGE_NICK_NAME_ACK) → GDB L7052 → UGC L2407 */
+  private onChangeNickName(u: GSUser, req: KEGS_ENTRY_POINT_CHANGE_NICK_NAME_REQ) {
+    if (!u.verifyRepeat(EV.EGS_ENTRY_POINT_CHANGE_NICK_NAME_REQ, EV.EGS_CHANGE_NICK_NAME_ACK, GS.SERVER_SELECT)) return;
+    const ackErr = (iOK: number) => u.send(EV.EGS_CHANGE_NICK_NAME_ACK, { m_iOK: iOK, m_iUnitUID: 0n, m_wstrNickName: '', m_bCheckOnly: false });
+    const nick = req.m_wstrNickName;
+    if (!this.nickLengthOK(nick)) return ackErr(ERR.ERR_RESTORE_NICK_NAME_06);
+    if (!this.nickFilterOK(u, nick)) return ackErr(ERR.ERR_RESTORE_NICK_NAME_05);
+    if (isInvalidMarkIn(nick)) return ackErr(ERR.ERR_RESTORE_NICK_NAME_05);
+    if (this.gd.pvpNpcNames.has(nick)) return ackErr(ERR.ERR_CREATE_UNIT_01);
+    if (!this.groupRoutable(req.m_iServerGroup)) return ackErr(ERR.ERR_RESTORE_NICK_NAME_04); // §12.0 (U1)
+    // GameDB: the reply echoes UnitUID / bCheckOnly; the name only on success
+    let iOK: number;
+    try {
+      if (req.m_bCheckOnly) {
+        const rc = this.game.gup_check_nickname(nick);
+        iOK = rc === 0 ? ERR.NET_OK : rc === -1 ? ERR.ERR_RESTORE_NICK_NAME_02 : rc === -2 ? ERR.ERR_RESTORE_NICK_NAME_03 : ERR.ERR_RESTORE_NICK_NAME_04;
+      } else {
+        const uid = Number(req.m_iUnitUID);
+        // the original has no owner check here; v1 only lets the account rename its own units
+        const own = Number.isSafeInteger(uid) && uid > 0 ? this.game.gup_get_unit_info_by_unituid(uid) : null;
+        const rc = !own || own.user_uid !== u.userUid ? -1 : this.game.gup_restore_nickname(uid, nick);
+        iOK = rc === 0 ? ERR.NET_OK : rc === -1 ? ERR.ERR_RESTORE_NICK_NAME_00 : rc === -2 ? ERR.ERR_RESTORE_NICK_NAME_01
+          : rc === -3 ? ERR.ERR_RESTORE_NICK_NAME_02 : rc === -4 ? ERR.ERR_RESTORE_NICK_NAME_03 : ERR.ERR_RESTORE_NICK_NAME_04;
+      }
+    } catch (e) {
+      u.s.log.error('change nickname DB error:', e);
+      iOK = ERR.ERR_ODBC_01;
+    }
+    u.send(EV.EGS_CHANGE_NICK_NAME_ACK, { m_iOK: iOK, m_iUnitUID: req.m_iUnitUID, m_wstrNickName: iOK === ERR.NET_OK ? nick : '', m_bCheckOnly: req.m_bCheckOnly });
+  }
+
+  // ---- §7.1 / §13.1–§13.3 select unit ---------------------------------------------------------
+
+  /** UGC L541 EGS_SELECT_UNIT_REQ → Query_SelectUnit → L592 → L669 → SendSelectUnitACK → OnSelectUnitSuccess */
+  private onSelectUnit(u: GSUser, req: KEGS_SELECT_UNIT_REQ) {
+    if (!u.verifyRepeat(EV.EGS_SELECT_UNIT_REQ, EV.EGS_SELECT_UNIT_ACK, GS.SERVER_SELECT)) return;
+    // IsUseSecurity && !GetSuccessSecondSecurity → ERR_VERIFY_21 + HCT_SECOND_SECURITY_NOT_AUTH: the state is
+    // CHECK_SECOND_PW in that case, which the state filter above already rejects (second password off, 99 U6).
+    let r;
+    try {
+      r = selectUnit({ game: this.game, gd: this.gd, userUid: u.userUid, authLevel: u.authLevel, p2p: u.p2p, guest: false, now: nowSec() }, req.m_iUnitUID);
+    } catch (e) {
+      u.s.log.error('select unit DB error:', e);
+      r = { iOK: ERR.ERR_SELECT_UNIT_05 };
+    }
+    // 99 U1/A12: every failure → only the ACK, the state stays SERVER_SELECT
+    if (r.iOK !== ERR.NET_OK || !r.unit) {
+      if (r.iOK === ERR.ERR_SELECT_UNIT_07) u.s.log.warn(`select unit ${req.m_iUnitUID}: not a unit of this account (abuser registration not in v1)`);
+      return u.send(EV.EGS_SELECT_UNIT_ACK, { m_iOK: r.iOK });
+    }
+    const unit = r.unit;
+    try {
+      if (r.posFix.size) this.game.updateItemPositions(Number(unit.uid), r.posFix); // DBE_UPDATE_INVENTORY_ITEM_POS_NOT
+      if (r.lastPosChanged) this.game.updateLastPosition(Number(unit.uid), unit.lastPos.m_iMapID, unit.lastPos.m_ucLastTouchLineIndex, unit.lastPos.m_usLastPosValue);
+    } catch (e) { u.s.log.error('select unit: position update:', e); }
+
+    // SetUnitInfo + step 8 I_TO_FIELD_MAP — before 1_NOT (§7.1 ordering)
+    u.unit = unit;
+    u.charUid = unit.uid;
+    u.mapId = unit.lastPos.m_iMapID;
+    u.fieldUid = 0n;
+    u.state = GS.FIELD_MAP;
+
+    // step 15: world / global mission NOTs (no missions running in v1)
+    u.send(EV.EGS_WORLD_MISSION_UPDATE_NOT, { m_bActive: false, m_iRemainTime: 0, m_iWorldCrystalCount: 0, m_iWorldMaxCrystalCount: 0, m_iMissionStartRemainTime: 0 });
+    u.send(EV.EGS_GLOBAL_MISSION_UPDATE_NOT, { m_mapGlobalMissionInfo: new Map() });
+    u.send(EV.EGS_SELECT_UNIT_1_NOT, r.not1);
+    u.send(EV.EGS_SELECT_UNIT_2_NOT, r.not2);
+    u.send(EV.EGS_SELECT_UNIT_3_NOT, r.not3);
+    u.send(EV.EGS_SELECT_UNIT_4_NOT, r.not4);
+    u.send(EV.EGS_SELECT_UNIT_5_NOT, r.not5);
+    u.send(EV.EGS_SELECT_UNIT_ACK, { m_iOK: ERR.NET_OK });
+
+    this.scheduleTradeBlockRelease(u);
+    // OnSelectUnitSuccess (L3579): v1 keeps only the character statistics count (CGCT_SELECT_CHAR)
+    try {
+      unit.selectCharCount += 1;
+      this.game.gup_update_Character_Count(Number(unit.uid), CGCT_SELECT_CHAR, unit.selectCharCount);
+    } catch (e) { u.s.log.error('gup_update_Character_Count:', e); }
+    u.s.log.info(`unit selected: ${unit.uid} '${unit.nick}' Lv${unit.level} map ${unit.lastPos.m_iMapID}`);
+  }
+
+  /**
+   * KGSUser::CheckTradeBlockUnit (GSUserFunction L11045, every Tick): once a trade-blocked new unit passes
+   * m_tReleaseTradeBlockTime while in the game (state > SERVER_SELECT) → EGS_NEW_CHARACTER_TRADE_BLOCK_MSG_NOT
+   * {"<nick>;"} and the flag is cleared. A unit blocked by the class rule is never released this way.
+   */
+  private scheduleTradeBlockRelease(u: GSUser) {
+    const unit = u.unit;
+    if (!unit?.tradeBlock) return;
+    const sv = this.gd.sysVal;
+    if (sv.newUnitTradeBlockUnitClass !== 0 && unit.unitClass < sv.newUnitTradeBlockUnitClass) return;
+    if (sv.newUnitTradeBlockDay === 0) return; // tradeBlock implies one of the two rules
+    const fire = () => {
+      u.tradeBlockTimer = undefined;
+      if (u.unit !== unit || u.state <= GS.SERVER_SELECT) return;
+      const left = unit.releaseTradeBlock - nowSec();
+      if (left > 0) { u.tradeBlockTimer = setTimeout(fire, Math.min(left * 1000, 0x7fffffff)); return; }
+      u.send(EV.EGS_NEW_CHARACTER_TRADE_BLOCK_MSG_NOT, { m_wstrNewCharTBMsg: `${unit.nick};` });
+      unit.tradeBlock = false;
+    };
+    u.tradeBlockTimer = setTimeout(fire, Math.min(Math.max(0, unit.releaseTradeBlock - nowSec()) * 1000, 0x7fffffff));
+  }
+
+  /** UGC L747: VERIFY_STATE(FIELD_MAP) (log only) → INVENTORY_INFO_NOT per category → ACK */
+  private onGetMyInventory(u: GSUser) {
+    if (!u.verify(GS.FIELD_MAP)) return;
+    if (!u.unit) return; // FIELD_MAP always has a unit
+    for (const n of u.unit.inventory.selectUnitInventoryInfo()) u.send(EV.EGS_SELECT_UNIT_INVENTORY_INFO_NOT, n);
+    // m_bIsRecommend = IsRecommend() (no recommendations in v1); m_bSharingBank is not set here (default false)
+    u.send(EV.EGS_GET_MY_INVENTORY_ACK, { m_iOK: ERR.NET_OK, m_bIsRecommend: false, m_bSharingBank: false });
+  }
+
+  // ---- §11.3 OnDeselectUnit -------------------------------------------------------------------
+
+  /**
+   * KGSUser::OnDeselectUnit (GSUserFunction L3808), v1 subset: leave the room (reason 01, 23 when the connection
+   * died) and the field, WriteUnitInfoToDB (last position), drop the TR connection, ResetUnitInfo. CharUID 0 → nothing.
+   */
+  private deselectUnit(u: GSUser, reason: number, roomReason: number = ERR.NOT_LEAVE_ROOM_REASON_01) {
+    const unit = u.unit;
+    if (!unit || u.charUid === 0n) return;
+    this.leaveRoomSilently(u, roomReason); // SendLeaveRoom (doc 11 §5)
+    this.leaveField(u, reason);
+    try {
+      this.game.updateLastPosition(Number(unit.uid), u.mapId, unit.lastPos.m_ucLastTouchLineIndex, unit.lastPos.m_usLastPosValue);
+    } catch (e) { u.s.log.error('WriteUnitInfoToDB (last position):', e); }
+    this.tr.disconnectUnit(unit.uid);
+    if (u.tradeBlockTimer) { clearTimeout(u.tradeBlockTimer); u.tradeBlockTimer = undefined; }
+    u.unit = undefined;
+    u.charUid = 0n;
+    u.mapId = 0;
+    u.fieldUid = 0n;
+    u.s.log.info(`unit deselected: ${unit.uid}`);
+  }
+
+  /** SendLeaveField(iReason): ERM_LEAVE_FIELD_REQ if in a field, FieldUID = 0 */
+  private leaveField(u: GSUser, _reason: number) {
+    if (u.fieldUid > 0n) {
+      this.fields.byUid.get(u.fieldUid)?.leave(u.charUid);
+      u.fieldUid = 0n;
+    }
+  }
+
+  /** GSUserSession L2227: SERVER_SELECT | FIELD_MAP | CHECK_SECOND_PW (log only) */
+  private onDisconnectForServerSelect(u: GSUser) {
+    if (!u.verify(GS.SERVER_SELECT, GS.FIELD_MAP, GS.CHECK_SECOND_PW)) return;
+    this.deselectUnit(u, LEAVE_FIELD_REASON.DESELECT);
+    // SendDisconnectEvent → Login ELG_USER_DISCONNECT_REQ/ACK → m_bReportDisconnectToLogin = false, ACK, ReserveDestroy
+    if (u.loginEntry) {
+      this.login.unRegUser(u.userUid, u.loginEntry);
+      try { this.accounts.mup_update_islogin(u.userUid, false, u.accCount); } catch (e) { log.error('mup_update_islogin:', e); }
+    }
+    u.reportDisconnectToLogin = false;
+    u.send(EV.EGS_DISCONNECT_FOR_SERVER_SELECT_ACK);
+    u.s.destroy('Channel_Change (disconnect for server select)');
+  }
+
+  // ---- §7.3 / §13.4–§13.5 village field --------------------------------------------------------
+
+  /** GSUserField L31 EGS_STATE_CHANGE_FIELD_REQ (+ ERM_LEAVE_FIELD_ACK L207 for reason 00) */
+  private onStateChangeField(u: GSUser, req: KEGS_STATE_CHANGE_FIELD_REQ) {
+    if (!u.verifyRepeat(EV.EGS_STATE_CHANGE_FIELD_REQ, EV.EGS_STATE_CHANGE_FIELD_ACK, GS.SERVER_SELECT, GS.FIELD_MAP, GS.ROOM)) return;
+    const ack = (iOK: number, limitLevel = 0, requireDungeon = 0) => u.send(EV.EGS_STATE_CHANGE_FIELD_ACK, { m_iOK: iOK, m_iLimitLevel: limitLevel, m_iRequireDungeonID: requireDungeon });
+    const chk = canEnterVillage(this.gd, u.authLevel, req.m_iMapID, u.unit?.level ?? 0, u.unit?.dungeonClear ?? new Set());
+    if (chk.iOK !== ERR.NET_OK) return ack(chk.iOK, chk.limitLevel, chk.requireDungeon);
+    if (u.fieldUid > 0n) {
+      // ERM_LEAVE_FIELD_REQ{reason 00, MapID} → ERM_LEAVE_FIELD_ACK: FieldUID is cleared only on success
+      const f = this.fields.byUid.get(u.fieldUid);
+      if (!f || !f.leave(u.charUid)) return ack(ERR.ERR_FIELD_01);
+      u.mapId = req.m_iMapID;
+      u.fieldUid = 0n;
+      if (!this.fields.fieldUidOf(req.m_iMapID)) return ack(ERR.ERR_FIELD_00);
+      return ack(ERR.NET_OK);
+    }
+    if (!this.fields.fieldUidOf(req.m_iMapID)) return ack(ERR.ERR_FIELD_00); // VerifyMapID
+    u.mapId = req.m_iMapID;
+    ack(ERR.NET_OK);
+    // S_ROOM: the room is left without EGS_LEAVE_ROOM_ACK (doc 11 §3.8; the tutorial leaves the room before this)
+    this.leaveRoomSilently(u, ERR.NOT_LEAVE_ROOM_REASON_01);
+    // EGS_UPDATE_BUFF_INFO_NOT (no buffs), PvP lobby / trade / personal shop, epic quest: not in v1
+  }
+
+  /** GSUserField L257 EGS_FIELD_LOADING_COMPLETE_REQ → Field ERM_JOIN_FIELD_REQ → L341 ERM_JOIN_FIELD_ACK */
+  private onFieldLoadingComplete(u: GSUser, req: KEGS_FIELD_LOADING_COMPLETE_REQ) {
+    if (!u.verifyRepeat(EV.EGS_FIELD_LOADING_COMPLETE_REQ, EV.EGS_FIELD_LOADING_COMPLETE_ACK, GS.SERVER_SELECT, GS.FIELD_MAP)) return;
+    const ack = (iOK: number) => u.send(EV.EGS_FIELD_LOADING_COMPLETE_ACK, { m_iOK: iOK });
+    const unit = u.unit;
+    if (u.charUid === 0n || !unit) return ack(ERR.ERR_FIELD_00);
+    if (u.fieldUid > 0n) return ack(ERR.ERR_FIELD_00);
+    const fieldUid = this.fields.fieldUidOf(u.mapId);
+    const field = fieldUid !== undefined ? this.fields.byUid.get(fieldUid) : undefined;
+    if (!field || fieldUid === undefined) return ack(ERR.ERR_FIELD_00);
+    const info = this.fieldUserInfo(u, unit);
+    info.m_vPos = req.m_vPos;
+    unit.lastPos.m_ucLastTouchLineIndex = req.m_ucLastTouchLineIndex;
+    unit.lastPos.m_usLastPosValue = req.m_usLastPosValue;
+    u.fieldUid = fieldUid;
+    const r = field.join(fieldUid, info, u.limitOption, new Set(), new Set()); // no parties / friends in v1
+    if (r.iOK === ERR.NET_OK) {
+      if (u.state !== GS.FIELD_MAP) u.state = GS.FIELD_MAP;
+    } else {
+      u.fieldUid = 0n; // the original keeps the FieldUID after a failed join (every later attempt fails); fixed (U1)
+    }
+    ack(r.iOK);
+    r.notify(); // ETR_CHANGE_USER_LIST_IN_SECTOR_NOT ×2 after the ACK
+  }
+
+  /** KGSUser::GetFieldUserInfo (GSUserFunction L7762) */
+  private fieldUserInfo(u: GSUser, unit: SelectedUnit): KFieldUserInfo {
+    return make<KFieldUserInfo>('KFieldUserInfo', ({
+      m_iUnitUID: unit.uid, m_wstrNickName: unit.nick, m_cUnitClass: unit.unitClass, m_ucLevel: unit.level, m_cRank: unit.rank,
+      m_vecEquippedItem: unit.inventory.equippedSimple(), m_iTitleID: unit.titleId, m_iPartyUID: 0n, m_wstrGuildName: '',
+      m_iED: unit.ed, m_bInvisible: false, m_iRidingPetUID: 0n, m_usRidingPetID: 0, m_iLoverUnitUID: 0n, m_iExchangeCount: 0,
+    }) satisfies Partial<KFieldUserInfo>);
+  }
+
+  /** GSUserField L492: 1.5 s gap (timer restarted before the state check), FIELD_MAP | ROOM */
+  private onFieldUnitSync(u: GSUser, req: KEGS_FIELD_UNIT_SYNC_DATA_NOT) {
+    const now = Date.now();
+    if (now - u.lastFieldSync < FIELD_SYNC_GAP_MS) return;
+    u.lastFieldSync = now;
+    if (!u.verify(GS.FIELD_MAP, GS.ROOM)) return;
+    if (u.state === GS.FIELD_MAP) {
+      if (u.fieldUid === 0n || !u.unit) return;
+      this.fields.byUid.get(u.fieldUid)?.sync(u.charUid, req.m_vPos, req.m_vecFieldFrame, req.m_bIsRight);
+      u.unit.lastPos.m_ucLastTouchLineIndex = req.m_ucLastTouchLineIndex;
+      u.unit.lastPos.m_usLastPosValue = req.m_usLastPosValue;
+    }
+    // S_ROOM: dungeon rooms synchronise over UDP (doc 10); the field position is not updated
+  }
+
+  /** GSUserField EGS_LEAVE_FIELD_NOT: FIELD_MAP (log only) → SendLeaveField(01); no ACK */
+  private onLeaveFieldNot(u: GSUser) {
+    if (!u.verify(GS.FIELD_MAP)) return;
+    this.leaveField(u, LEAVE_FIELD_REASON.LEAVE_NOT);
+  }
+
+  /** GSUserField L735: no state check; 99 U2-3 LimitOption ∈ {10, 25, 35} else 35; not forwarded to the field */
+  private onOptionUpdate(u: GSUser, req: KEGS_OPTION_UPDATE_REQ) {
+    const v = req.m_kFieldOption.m_sLimitOption;
+    u.limitOption = LIMIT_OPTIONS.has(v) ? v : LO_HIGH;
+    if (u.limitOption !== v) u.s.log.warn(`EGS_OPTION_UPDATE_REQ: LimitOption ${v} → ${LO_HIGH} (U2)`);
+    u.send(EV.EGS_OPTION_UPDATE_ACK, { m_iOK: ERR.NET_OK });
+  }
+
+  // ---- doc 11: 1-player tutorial dungeon (GS side; the Center room is room.ts) ---------------------
+
+  /**
+   * KGSUser::GetRoomUserInfo( RT_DUNGEON ) (GSUserFunction L6834), v1 values: no guild / party / pet / riding pet /
+   * couple / quests / buffs / bonus rates; m_kGameStat = gameStat() below.
+   */
+  private roomUserInfo(u: GSUser, unit: SelectedUnit): KRoomUserInfo {
+    return {
+      ...emptyRoomUserInfo(),
+      m_iGSUID: BigInt(this.gcfg.serverUID), m_iOwnerUserUID: BigInt(u.userUid), m_cAuthLevel: u.authLevel, m_sServerGroupID: this.cfg.server.serverGroupID,
+      m_bMale: false, m_ucAge: 0, // m_kNexonAccountInfo (EGS_VERIFY_ACCOUNT_ACK sends m_bSex false / m_uiAge 0)
+      m_nUnitUID: unit.uid, m_uiKNMSerialNum: 0, m_cUnitClass: unit.unitClass, m_ucLevel: unit.level, m_bIsGuestUser: false,
+      m_iNumResurrectionStone: unit.resStone,
+      m_iOfficialMatchCnt: unit.pvp.officialMatch, m_iRating: unit.pvp.rating, m_iMaxRating: unit.pvp.maxRating, m_bIsWinBeforeMatch: unit.pvp.winBeforeMatch,
+      m_cRank: unit.rank, m_cRankForServer: unit.pvp.rankForServer, m_fKFactor: unit.pvp.kFactor, m_bIsRedistributionUser: unit.pvp.redistribution,
+      m_wstrNickName: unit.nick, m_wstrIP: u.p2p.ip, m_usPort: u.p2p.port, m_wstrInternalIP: u.p2p.internalIP, m_usInternalPort: u.p2p.internalPort,
+      m_bIsRingofpvprebirth: RING_OF_PVP_REBIRTH.some(id => unit.inventory.isEquippedItem(id)),
+      m_vecBuffInfo: [], m_kGameStat: this.gameStat(unit),
+      m_mapSpecialItem: unit.inventory.specialMap(), m_mapEquippedItem: unit.inventory.equippedMap(),
+      m_UnitSkillData: unit.skillData,
+      m_bIsGameBang: false, m_iPcBangType: -1, m_iTitleID: unit.titleId,
+    };
+  }
+
+  /**
+   * CalculateDungeonUnitStat (non-revision dungeon): m_kStat + skill + guild-skill + equipped + title + pet stats.
+   * v1: the item / title / skill stat tables are not extracted yet (09 §13.3), so this is m_kStat — the same value the
+   * select-unit play status uses. Revision dungeons (henir challenge, event dungeons: Lv1 stats) are not in v1.
+   */
+  private gameStat(unit: SelectedUnit): KStat { return { ...unit.stat }; }
+
+  /** the room of a user in S_ROOM (undefined if the Center room no longer has the unit) */
+  private myRoom(u: GSUser): DungeonRoom | undefined {
+    const r = u.roomUid !== 0n ? this.rooms.get(u.roomUid) : undefined;
+    return r?.user(u.charUid) ? r : undefined;
+  }
+
+  /** the KGSUser handlers of the ERM_* ACK/NOTs a room sends to this user */
+  private roomLink(u: GSUser): RoomLink {
+    return {
+      send: (id, body) => u.send(id, body),
+      // ERM_GAME_START_NOT: the GS adds the current spirit
+      gameStartNot: not => u.send(EV.EGS_STATE_CHANGE_GAME_START_NOT, { ...not, m_iSpirit: u.unit?.spirit ?? 0 }),
+      // ERM_PLAY_START_NOT: dungeon play count, EGS_HENIR_REWARD_COUNT_NOT, then EGS_PLAY_START_NOT (epic quest events: not in v1)
+      playStartNot: not => {
+        u.dungeonPlayCount++;
+        u.send(EV.EGS_HENIR_REWARD_COUNT_NOT, henirRewardCount(u.unit?.henirNormal ?? 0));
+        u.send(EV.EGS_PLAY_START_NOT, not);
+      },
+      // ERM_UPDATE_BUFF_INFO_NOT: VERIFY_STATE(FIELD_MAP | ROOM) (log only) → SendUpdateBuffInfo
+      updateBuffInfo: () => { if (u.state === GS.FIELD_MAP || u.state === GS.ROOM) this.sendUpdateBuffInfo(u); },
+      // ERM_SERVER_CHECK_HACK_USER_NOT: GMs are skipped; HCT_CANT_KILL_NPC / HCT_PLAY_START do nothing in HK
+      hackNot: type => {
+        if (u.authLevel >= UAL.GM) return;
+        if (type === HCT.CANT_KILL_NPC || type === HCT.PLAY_START) return;
+        u.hackReport(type);
+      },
+      // ERM_GAME_LOADING_TIME_OUT_NOT: SetRoomUID(0), I_TO_FIELD_MAP, EGS_GAME_LOADING_TIME_OUT_NOT
+      loadingTimeOut: () => {
+        this.relay?.unbind(u.charUid);
+        u.roomUid = 0n;
+        if (u.state === GS.ROOM) u.state = GS.FIELD_MAP;
+        u.send(EV.EGS_GAME_LOADING_TIME_OUT_NOT);
+      },
+    };
+  }
+
+  /** KGSUser::SendUpdateBuffInfo (RT_DUNGEON): ERM_UPDATE_BUFF_INFO_IN_ROOM_NOT{UnitUID, buffs (none in v1), game stat} */
+  private sendUpdateBuffInfo(u: GSUser) {
+    if (u.roomUid === 0n || !u.unit || roomTypeOfUid(u.roomUid) !== RT.DUNGEON) return;
+    this.rooms.get(u.roomUid)?.updateBuffInfoInRoom(u.charUid, [], this.gameStat(u.unit));
+  }
+
+  /** GSUserRoomCommon L210 EGS_CREATE_TUTORIAL_ROOM_REQ → Center ERM_OPEN_DUNGEON_ROOM_REQ → GS ERM_OPEN_ROOM_ACK */
+  private onCreateTutorialRoom(u: GSUser, req: KEGS_CREATE_TUTORIAL_ROOM_REQ) {
+    if (!u.verifyRepeat(EV.EGS_CREATE_TUTORIAL_ROOM_REQ, EV.EGS_CREATE_TUTORIAL_ROOM_ACK, GS.SERVER_SELECT, GS.FIELD_MAP)) return;
+    const ack = (a: Partial<KEGS_CREATE_TUTORIAL_ROOM_ACK>) => u.send(EV.EGS_CREATE_TUTORIAL_ROOM_ACK, make<KEGS_CREATE_TUTORIAL_ROOM_ACK>('KEGS_CREATE_TUTORIAL_ROOM_ACK', { m_RoomInfo: defaultRoomInfo(), ...a }));
+    const ri = req.m_RoomInfo;
+    ri.m_uiRoomListID = 0; // GetRoomListID(): not in a PvP room list
+    // guest account above the level limit → ERR_GUEST_USER_02: the TS server has no guest accounts
+    if (!isSinglePlayDungeon(ri.m_iDungeonID)) return ack({ m_iOK: ERR.ERR_ROOM_30 });
+    if (ri.m_RoomType !== RT.DUNGEON) return ack({ m_iOK: ERR.ERR_ROOM_00 });
+    const unit = u.unit;
+    // U1: without a selected unit the original would open a room for UnitUID 0 (S_SERVER_SELECT has no unit in the TS server)
+    if (!unit || u.charUid === 0n) return ack({ m_iOK: ERR.ERR_ROOM_30 });
+    u.dungeonGame = { id: ri.m_iDungeonID, difficulty: ri.m_DifficultyLevel, mode: ri.m_cDungeonMode };
+    if (u.state === GS.SERVER_SELECT) u.state = GS.FIELD_MAP; // I_TO_FIELD_MAP before SendToCnRoom
+    const room = this.rooms.createDungeonRoom();
+    const r = room.open(ri, this.roomUserInfo(u, unit), this.roomLink(u));
+    if (r.iOK !== ERR.NET_OK) {
+      this.rooms.rooms.delete(room.uid);
+      u.s.log.warn(`open tutorial room ${ri.m_iDungeonID} failed: ${r.iOK}`);
+      return ack({ m_iOK: r.iOK });
+    }
+    // ERM_OPEN_ROOM_ACK (S_FIELD_MAP): SetRoomUID, I_TO_ROOM, SendLeaveField(01); no party / guild in v1
+    u.roomUid = room.uid;
+    u.state = GS.ROOM;
+    this.leaveField(u, LEAVE_FIELD_REASON.LEAVE_NOT);
+    ack({ m_iOK: ERR.NET_OK, m_RoomInfo: room.roomInfo(), m_vecSlot: room.slotInfo(), m_wstrCNIP: r.cnIP }); // ERM_OPEN_ROOM_ACK's observer slots are not copied
+    u.s.log.info(`tutorial room ${room.uid} opened: dungeon ${ri.m_iDungeonID} unit ${unit.uid}`);
+  }
+
+  /**
+   * VERIFY_STATE_REPEAT_FILTER(S_ROOM) + SendToCnRoom for the REQs that the GS forwards unchanged
+   * (GSUserDungeon L52–200). RoomUID 0 → SendToCnRoom only logs (no ACK); a vanished room → ERR_ROOM_09 (U1).
+   */
+  private onRoomForward(u: GSUser, reqId: number, ackId: number, fn: (r: DungeonRoom) => void) {
+    if (!u.verifyRepeat(reqId, ackId, GS.ROOM)) return;
+    if (u.roomUid === 0n) { u.s.log.warn(`event ${reqId} without a room`); return; }
+    const room = this.myRoom(u);
+    if (!room) return u.sendAckOK(ackId, ERR.ERR_ROOM_09);
+    fn(room);
+  }
+
+  /** GSUserRoomCommon L939: VERIFY_STATE_REPEAT_FILTER(S_ROOM); dungeon rooms force m_sWorldID 0 → ERM_GAME_START_REQ */
+  private onGameStart(u: GSUser, _req: KEGS_STATE_CHANGE_GAME_START_REQ) {
+    this.onRoomForward(u, EV.EGS_STATE_CHANGE_GAME_START_REQ, EV.EGS_STATE_CHANGE_GAME_START_ACK, r => r.gameStart(u.charUid));
+  }
+
+  /** EGS_GAME_LOADING_REQ: VERIFY_STATE(S_ROOM); ≥ 100 → m_iUnitLevel + SendUpdateBuffInfo; → ERM_GAME_LOADING_REQ */
+  private onGameLoading(u: GSUser, req: KEGS_GAME_LOADING_REQ) {
+    if (!u.verify(GS.ROOM)) return;
+    if (u.roomUid === 0n) return;
+    const room = this.myRoom(u);
+    if (!room) return u.sendAckOK(EV.EGS_GAME_LOADING_ACK, ERR.ERR_ROOM_09);
+    if (req.m_iLoadingProgress >= 100) {
+      req.m_iUnitLevel = u.unit?.level ?? 0;
+      this.sendUpdateBuffInfo(u);
+    }
+    room.gameLoading(u.charUid, req.m_iLoadingProgress);
+  }
+
+  /** GSUserDungeon L52: repeat filter, m_sPartyFever = 0 (no parties) */
+  private onDungeonStageLoad(u: GSUser, req: KEGS_DUNGEON_STAGE_LOAD_REQ) {
+    req.m_sPartyFever = 0;
+    this.onRoomForward(u, EV.EGS_DUNGEON_STAGE_LOAD_REQ, EV.EGS_DUNGEON_STAGE_LOAD_ACK, r => r.stageLoad(u.charUid, req.m_iStageID));
+  }
+
+  /** EGS_NPC_UNIT_CREATE_REQ: VERIFY_STATE(S_ROOM) → ERM_NPC_UNIT_CREATE_REQ */
+  private onNpcUnitCreate(u: GSUser, req: KEGS_NPC_UNIT_CREATE_REQ) {
+    if (!u.verify(GS.ROOM)) return;
+    if (u.roomUid === 0n) return;
+    const room = this.myRoom(u);
+    if (!room) return u.sendAckOK(EV.EGS_NPC_UNIT_CREATE_ACK, ERR.ERR_ROOM_09);
+    room.npcUnitCreate(u.charUid, req.m_vecNPCUnitReq);
+  }
+
+  /** EGS_NPC_UNIT_DIE_REQ: m_nDieNPCUID −1 or no room → ignored */
+  private onNpcUnitDie(u: GSUser, req: KEGS_NPC_UNIT_DIE_REQ) {
+    if (!u.verify(GS.ROOM)) return;
+    if (req.m_nDieNPCUID === -1 || u.roomUid === 0n) return;
+    const room = this.myRoom(u);
+    if (!room) return u.sendAckOK(EV.EGS_NPC_UNIT_DIE_ACK, ERR.ERR_ROOM_09);
+    room.npcUnitDie(u.charUid, req);
+  }
+
+  /** GSUserRoomCommon L706 EGS_LEAVE_ROOM_REQ → ERM_LEAVE_ROOM_REQ → L756 ERM_LEAVE_ROOM_ACK */
+  private onLeaveRoom(u: GSUser, req: KEGS_LEAVE_ROOM_REQ) {
+    if (!u.verifyRepeat(EV.EGS_LEAVE_ROOM_REQ, EV.EGS_LEAVE_ROOM_ACK, GS.ROOM)) return;
+    if (u.roomUid === 0n) { u.s.log.warn('EGS_LEAVE_ROOM_REQ without a room'); return; }
+    const room = this.myRoom(u);
+    const ack: KEGS_LEAVE_ROOM_ACK = room ? room.leave(u.charUid, req.m_iReason) : make<KEGS_LEAVE_ROOM_ACK>('KEGS_LEAVE_ROOM_ACK', { m_iOK: ERR.ERR_ROOM_09 });
+    // RT_DUNGEON: NOT_LEAVE_ROOM_REASON_34 marks a bad-attitude user for the buff manager and becomes NET_OK
+    if (ack.m_iReason === ERR.NOT_LEAVE_ROOM_REASON_34) ack.m_iReason = ERR.NET_OK;
+    if (ack.m_iOK === ERR.NET_OK) this.afterRoomLeft(u);
+    u.send(EV.EGS_LEAVE_ROOM_ACK, ack);
+    if (ack.m_iOK === ERR.NET_OK) u.s.log.info(`left room (reason ${req.m_iReason})`);
+  }
+
+  /** ERM_LEAVE_ROOM_ACK success: SetRoomUID(0), SetDungeonGameInfo(0,0,0), I_TO_FIELD_MAP (no trade / party in v1) */
+  private afterRoomLeft(u: GSUser) {
+    this.relay?.unbind(u.charUid);
+    u.roomUid = 0n;
+    u.dungeonGame = { id: 0, difficulty: 0, mode: 0 };
+    if (u.state === GS.ROOM) u.state = GS.FIELD_MAP;
+  }
+
+  /**
+   * Leaving the room without EGS_LEAVE_ROOM_ACK: OnDeselectUnit / disconnect / server select / field change from
+   * S_ROOM (the original sends ERM_LEAVE_ROOM_REQ and its ACK handler does not reach the client in these states).
+   */
+  private leaveRoomSilently(u: GSUser, reason: number) {
+    if (u.roomUid === 0n) return;
+    this.myRoom(u)?.leave(u.charUid, reason);
+    this.afterRoomLeft(u);
+  }
+
+  // ---- misc -----------------------------------------------------------------------------------
+
+  /** U4/A17: reason ERR_CLIENT_QUIT_03 → log only; others: ACK + disconnect (original) */
+  private onClientQuit(u: GSUser, req: KEGS_CLIENT_QUIT_REQ) {
+    if (req.m_iReason === ERR.ERR_CLIENT_QUIT_03) { u.s.log.info('EGS_CLIENT_QUIT_REQ(ERR_CLIENT_QUIT_03) ignored (U4)'); return; }
+    this.deselectUnit(u, LEAVE_FIELD_REASON.DESELECT); // OnDeselectUnit(EGS_CLIENT_QUIT_REQ, true) (09 §11.1)
+    u.send(EV.EGS_CLIENT_QUIT_ACK);
+    u.s.destroy(`client quit ${req.m_iReason}`);
+  }
+
+  /** E_CHECK_SEQUENCE_COUNT_NOT: first time only → hack check request (doc 02 §2) */
+  private onCheckSequenceCount(u: GSUser) {
+    if (u.sentSeqCountHack) return;
+    u.sentSeqCountHack = true;
+    u.hackReport(HCT.CHECK_SEQUENCE_COUNT);
+  }
+
+  /** OnDestroy → SendDisconnectEvent (doc 09 §11.1) */
+  private onDestroy(u: GSUser, reason: string) {
+    try { this.deselectUnit(u, LEAVE_FIELD_REASON.DESELECT, ERR.NOT_LEAVE_ROOM_REASON_23); } catch (e) { log.error('deselect on destroy:', e); } // OnDeselectUnit(…, bOnDestroy)
+    this.users.delete(u);
+    if (this.actors.get(u.userUid) === u) this.actors.delete(u.userUid);
+    if (u.state >= GS.UID_UPDATED && u.reportDisconnectToLogin && u.loginEntry) {
+      this.login.unRegUser(u.userUid, u.loginEntry);
+      try { this.accounts.mup_update_islogin(u.userUid, false, u.accCount); } catch (e) { log.error('mup_update_islogin:', e); }
+    }
+    u.state = GS.EXIT;
+    u.s.log.info(`closed (${reason})`);
+  }
+}

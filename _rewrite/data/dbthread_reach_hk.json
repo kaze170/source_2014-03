@@ -1,0 +1,5052 @@
+{
+ "summary": {
+  "handled_events": 363,
+  "no_sender": [
+   "DBE_CHECK_REWARD_FROM_RELAY_DB_JP_EVENT_REQ",
+   "DBE_DELETE_RANKING_INFO_NOT",
+   "DBE_INSERT_CONNECT_EVENT_REQ",
+   "DBE_INSERT_TRADE_ITEM_REQ",
+   "DBE_ITEM_EXCHANGE_LIMIT_CHECK_REQ",
+   "DBE_PREPARE_REG_PSHOP_AGENCY_ITEM_REQ",
+   "DBE_REG_ABUSER_AUTOMATIC_NOT",
+   "DBE_UPDATE_REWARD_COMPLETE_JP_EVENT_NOT",
+   "DBE_UPDATE_SERVER_INFO_REQ",
+   "DBE_UPDATE_SHARE_ITEM_REQ",
+   "DBE_UPDATE_USER_INFO_TO_RELAY_DB_JP_EVENT_NOT",
+   "EBILL_EXCHANGE_CASH_REQ",
+   "EBILL_EXCHANGE_CASH_RESERVE_REQ",
+   "ELOG_CHAT_LOG_NOT"
+  ],
+  "not_dispatched": [],
+  "sps_only_from_unreachable": [
+   "P_AbuserList_INS",
+   "P_ChatLog_INS",
+   "P_MEvent_ExchangeQuantity_UPT",
+   "lup_insert_pirate_EventInfo"
+  ]
+ },
+ "events": {
+  "DBE_2013_EVENT_MISSION_COMPLETE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5671",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5681",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5690",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5712"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "P_GEventEndYear_UPD"
+   ]
+  },
+  "DBE_2014_EVENT_MISSION_COMPLETE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5851"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GEventNewYear_SET"
+   ]
+  },
+  "DBE_ABUSER_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/AbuserLog/KAbuserLogManager.cpp:175"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_AbuserList_SEL",
+    "P_ReleaseTick_SEL"
+   ]
+  },
+  "DBE_ACCEPT_FRIEND_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:434"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_accept"
+   ]
+  },
+  "DBE_ACCEPT_JOIN_GUILD_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3714"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_create_guild_member"
+   ]
+  },
+  "DBE_ACCOUNT_CREATE_UNIT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:306"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_insert_MessengerSN"
+   ]
+  },
+  "DBE_ACCOUNT_DELETE_UNIT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:463"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_ACCOUNT_QUEST_COMPLETE_GAME_DB_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5353"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_ACCOUNT_QUEST_COMPLETE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserAccountQuestManager.cpp:1027"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_MQuests_Complete_INT",
+    "P_MQuests_Repeat_INT"
+   ]
+  },
+  "DBE_ACCOUNT_QUEST_UPDATE_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11036"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_MQuests_INS_UPT"
+   ]
+  },
+  "DBE_ACCOUNT_SELECT_UNIT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:665"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_MQuests_Complete_GET",
+    "P_MQuests_GET",
+    "P_MQuests_Repeat_GET",
+    "mup_insert_MessengerSN"
+   ]
+  },
+  "DBE_ADMIN_AUTO_GET_ALL_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:1132"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GSkill_New_UPD",
+    "P_GUnit_UPD_UnitClass_Admin",
+    "gup_insert_unsealed_skill"
+   ]
+  },
+  "DBE_ADMIN_CASH_SKILL_POINT_DATE_CHANGE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:1931"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GSkill_Cash_UPD_C"
+   ]
+  },
+  "DBE_ADMIN_CHANGE_AUTH_LEVEL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:292"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_set_user_authority"
+   ]
+  },
+  "DBE_ADMIN_CHANGE_COUPLE_DATE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:2578"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_Info_UPD_RegDate"
+   ]
+  },
+  "DBE_ADMIN_CHANGE_ED_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:375"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_admin_update_unit_gamepoint",
+    "gup_get_unit_uid"
+   ]
+  },
+  "DBE_ADMIN_CHANGE_UNIT_CLASS_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:902"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GUnit_UPD_UnitClass_Admin"
+   ]
+  },
+  "DBE_ADMIN_CHEAT_GET_ALL_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:2043"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GSkill_New_UPD",
+    "gup_insert_unsealed_skill"
+   ]
+  },
+  "DBE_ADMIN_GET_AUTH_LEVEL_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:328"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_get_authority_list"
+   ]
+  },
+  "DBE_ADMIN_GET_GUILD_SKILL_POINT_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/Guild.cpp:1942"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_guild_skill_point"
+   ]
+  },
+  "DBE_ADMIN_GET_ITEM_SET_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:1401"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_insert_patchitem"
+   ]
+  },
+  "DBE_ADMIN_GET_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:1290"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GSkill_New_UPD",
+    "gup_insert_unsealed_skill"
+   ]
+  },
+  "DBE_ADMIN_INIT_SKILL_TREE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:582"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GSkill_New_All_DEL_20131212"
+   ]
+  },
+  "DBE_ADMIN_MODIFY_UNIT_LEVEL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:209"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_admin_update_unit_info",
+    "gup_get_unit_uid",
+    "gup_get_unitclass_by_unituid"
+   ]
+  },
+  "DBE_ADMIN_SERVER_STATUS_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:114"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LServerList_CCU_SEL"
+   ]
+  },
+  "DBE_AGREE_HACK_USER_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSecurity.cpp:53"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_update_hackerlist"
+   ]
+  },
+  "DBE_APPLY_JOIN_GUILD_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3540"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_insert_guild_bbs_join"
+   ]
+  },
+  "DBE_ATTRIB_ATTACH_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4703"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_Attribute"
+   ]
+  },
+  "DBE_ATTRIB_ENCHANT_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2864"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_Attribute"
+   ]
+  },
+  "DBE_BACKUP_RANKING_INFO_NOT": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/RankingManager.cpp:300"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_Rank_SpaceTime_Day_DEL",
+    "P_Rank_SpaceTime_Day_INS",
+    "P_Rank_SpaceTime_Month_DEL",
+    "P_Rank_SpaceTime_Month_INS",
+    "P_Rank_SpaceTime_Week_DEL",
+    "P_Rank_SpaceTime_Week_INS"
+   ]
+  },
+  "DBE_BAD_ATTITUDE_USER_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserDungeon.cpp:1479"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LExitLog_INS"
+   ]
+  },
+  "DBE_BLOCK_FRIEND_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:664"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_block_unblock"
+   ]
+  },
+  "DBE_BOSS_FIELD_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/BattleFieldRoom.cpp:573"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LBossFieldLog_INS",
+    "P_LBossFieldLog_Unit_INS"
+   ]
+  },
+  "DBE_BREAK_PSHOP_AGENCY_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:251",
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:614"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "gup_update_PShop_info_IsPShopOpen"
+   ]
+  },
+  "DBE_BREAK_UP_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:1913"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_Info_INT_UPD"
+   ]
+  },
+  "DBE_BUY_AP_ITEM_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:244"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LApointLog_INS"
+   ]
+  },
+  "DBE_BUY_ED_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:195"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_BUY_PERSONAL_SHOP_ITEM_COMPLETE_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/PersonalShop.cpp:953"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GItem_Total_Trade_New"
+   ]
+  },
+  "DBE_BUY_PSHOP_AGENCY_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:1355"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GItem_Total_Pshop_New"
+   ]
+  },
+  "DBE_BUY_UNIT_CLASS_CHANGE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1107",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9006",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5945"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_GItem_UPT_UnitClassChange",
+    "P_GNote_UPT_UnitClassChange",
+    "P_GQuests_Complete_DEL_UnitClassChange",
+    "P_GQuests_Complete_UPT_UnitClassChange",
+    "P_GQuests_DEL_UnitClassChange",
+    "P_GQuests_UPT_UnitClassChange",
+    "P_GSkill_New_All_DEL_UnitClassChange_20131212",
+    "P_GSkill_Unsealed_UPT_UnitClassChange",
+    "P_GUnit_UPT_UnitClassChange"
+   ]
+  },
+  "DBE_CATCH_HACKUSER_INTO_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5431"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "lup_insert_catch_hackuser_info"
+   ]
+  },
+  "DBE_CHANGE_GUILD_MEMBER_GRADE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:720"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_guild_master",
+    "gup_update_guild_member_grade"
+   ]
+  },
+  "DBE_CHANGE_GUILD_MEMBER_MESSAGE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:878"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_guild_member_message"
+   ]
+  },
+  "DBE_CHANGE_GUILD_MESSAGE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:770"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_guild_message"
+   ]
+  },
+  "DBE_CHANGE_GUILD_NAME_CHECK_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:2971"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GGuild_Name_CHK"
+   ]
+  },
+  "DBE_CHANGE_GUILD_NAME_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp:11472",
+    "KncWX2Server/GameServer/GSGameDBThread.cpp:11486",
+    "KncWX2Server/LoginServer/LoginUser.cpp:3017"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_GGuild_Name_UPT",
+    "gup_get_guild_info"
+   ]
+  },
+  "DBE_CHANGE_INVENTORY_SLOT_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:670"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_CHANGE_LOVE_WORD_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:2236"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_Info_INT_UPD"
+   ]
+  },
+  "DBE_CHANGE_NICK_NAME_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp",
+    "KncWX2Server/GameServer/GSGameDBThread2nd.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2403",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6833",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6837",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6843",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6847"
+   ],
+   "sender_count": 5,
+   "sps": [
+    "gup_check_nickname",
+    "gup_restore_nickname"
+   ]
+  },
+  "DBE_CHANGE_PET_ID_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5589"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LChangePetLog_INS"
+   ]
+  },
+  "DBE_CHANGE_PET_ID_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3832"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GPet_Info_UPD_ChangePet"
+   ]
+  },
+  "DBE_CHANGE_PET_NAME_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserPet.cpp:1050"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GPet_Info_UPT"
+   ]
+  },
+  "DBE_CHANGE_SECOND_SECURITY_PW_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSecurity.cpp:840"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_update_second_pw"
+   ]
+  },
+  "DBE_CHANGE_UNIT_CLASS_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1095",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8994"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GUnit_UPD_UnitClass_20131212"
+   ]
+  },
+  "DBE_CHANNEL_CHANGE_ACCOUNT_SELECT_UNIT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:1925"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_MQuests_Complete_GET",
+    "P_MQuests_GET",
+    "P_MQuests_Repeat_GET",
+    "mup_insert_MessengerSN"
+   ]
+  },
+  "DBE_CHANNEL_CHANGE_GAME_SELECT_UNIT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:1862"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_CHANNEL_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread2nd.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/ChannelServer.cpp:332",
+    "KncWX2Server/GameServer/ChannelManager.cpp:66",
+    "KncWX2Server/GameServer/ChannelManager.cpp:73",
+    "KncWX2Server/GameServer/GameServer.cpp:474"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "P_LChannelList_SEL",
+    "P_LChannelReward_SEL"
+   ]
+  },
+  "DBE_CHARACTER_LEVELUP_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:4502",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:381"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LCharLvUp_SET"
+   ]
+  },
+  "DBE_CHARACTER_LIST_2ND_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread2nd.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6376"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_CHARACTER_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6353"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_CHAT_OPTION_INFO_READ_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:544"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_MChatOption_GET"
+   ]
+  },
+  "DBE_CHAT_OPTION_INFO_WRITE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5131"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_MChatOption_INT"
+   ]
+  },
+  "DBE_CHECK_ACCOUNT_BLOCK_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelAccountDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/MachineBlockManager.cpp:40",
+    "KncWX2Server/ChannelServer/MachineBlockManager.cpp:49",
+    "KncWX2Server/LoginServer/AccountBlockManager.cpp:39",
+    "KncWX2Server/LoginServer/AccountBlockManager.cpp:48"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "mup_get_TradeBlock_user",
+    "mup_get_add",
+    "mup_get_rejected_user",
+    "mup_get_release_tick"
+   ]
+  },
+  "DBE_CHECK_BLOCK_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GlobalServer/BlockListManager.cpp:43",
+    "KncWX2Server/GlobalServer/BlockListManager.cpp:56"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_MPenalty_GET",
+    "P_ReleaseTick_SEL"
+   ]
+  },
+  "DBE_CHECK_EVENT_UPDATE_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp",
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/GameEvent/GameEventManager.cpp:3978"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_ReleaseTick_SEL"
+   ]
+  },
+  "DBE_CHECK_HACKING_TOOL_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/HackingProtectionManager.cpp:33",
+    "KncWX2Server/Common/HackingProtectionManager.cpp:40"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LHackProcessList_SEL",
+    "P_ReleaseTick_SEL"
+   ]
+  },
+  "DBE_CHECK_NICKNAME_FOR_INVITE_PARTY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalGameDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:4047"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_unit_uid"
+   ]
+  },
+  "DBE_CHECK_NICK_NAME_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:764"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_unit_name"
+   ]
+  },
+  "DBE_CHECK_REWARD_FROM_RELAY_DB_JP_EVENT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSRelayDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": []
+  },
+  "DBE_CHECK_TIME_DROP_RESULT_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/BattleFieldRoom.cpp:3254",
+    "KncWX2Server/CenterServer/BattleFieldRoom.cpp:3704",
+    "KncWX2Server/CenterServer/DungeonRoom.cpp:4747"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_DropEvent_UPD"
+   ]
+  },
+  "DBE_CHECK_TIME_EVENT_COMPLETE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:4662"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_insert_xmas_event",
+    "gup_update_30min",
+    "gup_update_remaintime"
+   ]
+  },
+  "DBE_CH_USER_GENERAL_LOGIN_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/ChannelUser.cpp:475",
+    "KncWX2Server/ChannelServer/ChannelUser.cpp:868"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "mup_auth_global_user",
+    "mup_create_global_user",
+    "mup_update_user_otp"
+   ]
+  },
+  "DBE_CH_USER_KOGOTP_LOGIN_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/OnlyGlobal/ChannelUserAuth_TW.cpp:89"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_auth_global_user",
+    "mup_update_user_otp",
+    "mup_verify_user_otp"
+   ]
+  },
+  "DBE_COUPLE_MAKING_SUCCESS_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:259"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_Info_INT_UPD"
+   ]
+  },
+  "DBE_COUPLE_PROPOSE_USER_FIND_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:106"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_Info_SEL_Check"
+   ]
+  },
+  "DBE_CREATE_GUILD_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:2952"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_create_guild",
+    "gup_create_guild_check",
+    "gup_update_guild_skill_point"
+   ]
+  },
+  "DBE_CREATE_PET_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserPet.cpp:110"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GPet_Info_PickUP_UPT",
+    "gup_create_pet"
+   ]
+  },
+  "DBE_CREATE_RIDING_PET_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserPet.cpp:1525"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GRiding_INT"
+   ]
+  },
+  "DBE_CREATE_SECOND_SECURITY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSecurity.cpp:626"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_create_second_pw"
+   ]
+  },
+  "DBE_DB_LOG_DUNGEON_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/DungeonRoom.cpp:365"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LDungeonLog_INS"
+   ]
+  },
+  "DBE_DB_UPDATE_TRADE_RESULT_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/Trade.cpp:857"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GItem_Total_Trade_New"
+   ]
+  },
+  "DBE_DECIDE_TO_USE_THIS_SKILL_PAGE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6287"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GSkill_Expand_UPD"
+   ]
+  },
+  "DBE_DELETE_APLLY_FOR_ACCEPT_JOIN_GUILD_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3650"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_DELETE_APPLY_JOIN_GUILD_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3802"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_DELETE_FRIEND_GROUP_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:1215"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_group_delete"
+   ]
+  },
+  "DBE_DELETE_FRIEND_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:876"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_delete"
+   ]
+  },
+  "DBE_DELETE_GUILD_AD_LIST_NOT": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/GuildBoardManager.cpp:88",
+    "KncWX2Server/LoginServer/GuildBoardManager.cpp:441",
+    "KncWX2Server/LoginServer/LoginUser.cpp:2705",
+    "KncWX2Server/LoginServer/LoginUser.cpp:2864",
+    "KncWX2Server/LoginServer/LoginUser.cpp:4171"
+   ],
+   "sender_count": 5,
+   "sps": [
+    "gup_delete_guild_bbs"
+   ]
+  },
+  "DBE_DELETE_LETTER_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:1115"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_delete_post_item_by_PostNo"
+   ]
+  },
+  "DBE_DELETE_NICK_NAME_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3592"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_change_nickname"
+   ]
+  },
+  "DBE_DELETE_RANKING_INFO_NOT": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": [
+    "P_Rank_SpaceTime_Day_DEL",
+    "P_Rank_SpaceTime_Month_DEL",
+    "P_Rank_SpaceTime_Week_DEL"
+   ]
+  },
+  "DBE_DELETE_SECOND_SECURITY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSecurity.cpp:746"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_delete_second_pw"
+   ]
+  },
+  "DBE_DELETE_UNIT_STAT_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:475"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_UnitStatistics_Delete_SET"
+   ]
+  },
+  "DBE_DEL_BLACKLIST_USER_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2187"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_delete_blacklist"
+   ]
+  },
+  "DBE_DEL_POST_BLACK_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:1201"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_delete_post_blacklist"
+   ]
+  },
+  "DBE_DEL_TUTORIAL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserTutorialInfo.cpp:118",
+    "KncWX2Server/GameServer/UserTutorialInfo.cpp:181",
+    "KncWX2Server/GameServer/UserTutorialInfo.cpp:549"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "gup_delete_Tutor"
+   ]
+  },
+  "DBE_DENY_FRIEND_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:555"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_delete"
+   ]
+  },
+  "DBE_DISBAND_GUILD_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:916"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_delete_guild"
+   ]
+  },
+  "DBE_DUNGEON_RESULT_LEAVE_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/DungeonRoom.cpp:6127"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LDungeonLeaveLog_INS"
+   ]
+  },
+  "DBE_ENCHANT_ATTACH_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4126"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_Enchant"
+   ]
+  },
+  "DBE_ENCHANT_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2521"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_Enchant"
+   ]
+  },
+  "DBE_ENTRY_POINT_CHECK_NICK_NAME_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp",
+    "KncWX2Server/GameServer/GSGameDBThread2nd.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6693",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6697",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6703",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6707"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "gup_check_nickname"
+   ]
+  },
+  "DBE_EVENT_UPDATE_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp",
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/CnServer.cpp:583",
+    "KncWX2Server/Common/GameEvent/GameEventManager.cpp:214",
+    "KncWX2Server/GameServer/GameServer.cpp:1819",
+    "KncWX2Server/GlobalServer/GlobalServer.cpp:602"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "P_EventInfo_SEL"
+   ]
+  },
+  "DBE_EXCHANGE_LIMIT_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/GameSysVal/GameSysVal.cpp:1331",
+    "KncWX2Server/GlobalServer/GlobalServer.cpp:195"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LExchangeLimitInfo_GET",
+    "P_LExchangeLimitItem_GET"
+   ]
+  },
+  "DBE_EXCHANGE_LIMIT_INFO_ROLLBACK_NOT": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GlobalServer/GlobalUser.cpp:893"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LExchangeLimitLog_DEL"
+   ]
+  },
+  "DBE_EXCHANGE_LIMIT_INFO_UPDATE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GlobalServer/GlobalUser.cpp:824"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LExchangeLimitLog_INT"
+   ]
+  },
+  "DBE_EXPAND_BANK_INVENTORY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:6009",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:6209"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GItemInventorySize_INS",
+    "gup_insert_inventory_size"
+   ]
+  },
+  "DBE_EXPAND_CHAR_SLOT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:494",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:930",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8804",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3402"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "gup_update_ussize"
+   ]
+  },
+  "DBE_EXPAND_GUILD_MAX_MEMBER_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:1014"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_guild_info",
+    "gup_update_guild_maxno"
+   ]
+  },
+  "DBE_EXPAND_INVENTORY_SLOT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:320",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:334",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:347",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:359",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:512",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:524",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:685",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:699",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:712",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:725",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:738",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:751",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:763",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:776",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:789",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:801",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:948",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:960",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1878",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1893"
+   ],
+   "sender_count": 39,
+   "sps": [
+    "gup_insert_inventory_size"
+   ]
+  },
+  "DBE_EXPAND_SKILL_NOTE_PAGE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:980",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:4284",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8854",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3642"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "gup_insert_notecnt"
+   ]
+  },
+  "DBE_EXPAND_SKILL_PAGE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11635",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6172"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GSkill_Expand_INS",
+    "P_GSkill_New_UPD"
+   ]
+  },
+  "DBE_EXPAND_SKILL_SLOT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:376",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:396",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:816",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:836",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1848",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1862",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8703",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8713"
+   ],
+   "sender_count": 8,
+   "sps": [
+    "P_GSkillSlot2_New_BUY"
+   ]
+  },
+  "DBE_EXPIRE_CASH_SKILL_POINT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:1458",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:7997",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:7998",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:7999"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "P_GSkill_BeforeList_INS",
+    "P_GSkill_New_UPD",
+    "gup_update_cash_skill_point_info"
+   ]
+  },
+  "DBE_EXPIRE_GUILD_CASH_SKILL_POINT_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/Guild.cpp:49"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_guild_cash_skill_point_info",
+    "gup_update_guild_skill_info_new",
+    "gup_update_guild_skill_point"
+   ]
+  },
+  "DBE_FAILED_SECOND_SECURITY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSecurity.cpp:492"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_update_second_pw_authfailed"
+   ]
+  },
+  "DBE_FIRST_WRITE_COME_BACK_INFO_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9696"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LComebackUserLog_INS"
+   ]
+  },
+  "DBE_FIRST_WRITE_SECURITY_TYPE_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9616"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LSecurityTypeLog_INS"
+   ]
+  },
+  "DBE_FRIEND_MESSAGE_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:2183"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_send_message"
+   ]
+  },
+  "DBE_GAME_CREATE_UNIT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp",
+    "KncWX2Server/GameServer/GSGameDBThread2nd.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:279",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6534",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6539",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6545",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6549",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6556"
+   ],
+   "sender_count": 6,
+   "sps": [
+    "P_GUnitPVP_Season2_GET",
+    "gup_create_unit",
+    "gup_create_unit_set_promotion",
+    "gup_get_unit_info_by_unituid"
+   ]
+  },
+  "DBE_GAME_DELETE_UNIT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp",
+    "KncWX2Server/GameServer/GSGameDBThread2nd.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:443",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6626",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6630",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6636",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6640",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6647"
+   ],
+   "sender_count": 6,
+   "sps": [
+    "gup_delete_guild_member",
+    "gup_delete_unit",
+    "gup_get_my_guild_info",
+    "gup_get_unit_info_by_unituid"
+   ]
+  },
+  "DBE_GAME_SELECT_UNIT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:588"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_GET_CONCURRENT_USER_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/ChannelUser.cpp:696"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatCCUMinute_Nowtime_SEL",
+    "P_StatCCUMinute_SEL",
+    "P_StatCCUMinute_Today_SEL",
+    "P_StatCCUMinute_Yesterday_SEL"
+   ]
+  },
+  "DBE_GET_CONCURRENT_USER_LOGIN_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/ChannelUser.cpp:776"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_login_mornitor_user"
+   ]
+  },
+  "DBE_GET_CREATE_UNIT_TODAY_COUNT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp",
+    "KncWX2Server/GameServer/GSGameDBThread2nd.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6753",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6764"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GUnit_CreateCNT_GET"
+   ]
+  },
+  "DBE_GET_DEFENCE_CRYSTAL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GlobalServer/WorldMissionManager.cpp:504"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LDefense_Crystal_SEL"
+   ]
+  },
+  "DBE_GET_DUNGEON_EVENT_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/DungeonEventManager.cpp:40"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LExpo_Event_SEL"
+   ]
+  },
+  "DBE_GET_GAME_SERVER_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/ChannelUser.cpp:799"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LToolServerList_SEL"
+   ]
+  },
+  "DBE_GET_GLOBAL_MISSION_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GlobalServer/GlobalMissionManager.cpp:80"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LEvent_GlobalMission_SEL"
+   ]
+  },
+  "DBE_GET_GUILD_BOARD_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/GuildBoardManager.cpp:47"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_guild_bbs_join_list",
+    "gup_get_guild_bbs_list"
+   ]
+  },
+  "DBE_GET_GUILD_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:2384"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_guild_info",
+    "gup_get_guild_member_info",
+    "gup_get_guild_skill_list_new",
+    "gup_get_guild_skill_point_info"
+   ]
+  },
+  "DBE_GET_GUILD_SKILL_IN_BOARD_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3303"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_guild_skill_list_new",
+    "gup_get_guild_skill_point_info"
+   ]
+  },
+  "DBE_GET_GUILD_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3109"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_guild_cash_skill_point_info",
+    "gup_update_guild_skill_info_new",
+    "gup_update_guild_skill_point"
+   ]
+  },
+  "DBE_GET_HENIR_RANKING_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/RankingManager.cpp:291",
+    "KncWX2Server/LoginServer/RankingManager.cpp:341"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_Rank_SpaceTime_Day_SEL",
+    "P_Rank_SpaceTime_Month_SEL",
+    "P_Rank_SpaceTime_Week_SEL"
+   ]
+  },
+  "DBE_GET_ITEM_FROM_LETTER_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:836"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_WeddingInvitation_Wedding_INT",
+    "P_GPost_DEL_System",
+    "P_GPost_DEL_Wedding",
+    "gup_update_get_post_item"
+   ]
+  },
+  "DBE_GET_ITEM_INSERT_TO_INVENTORY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRoomCommon.cpp:3678"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_GET_MODULE_INFO_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/DLLManager.cpp:53"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LModuleTable_SEL"
+   ]
+  },
+  "DBE_GET_MY_MESSENGER_SN_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:266"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_GET_NICKNAME_BY_UNITUID_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1406"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_nickname"
+   ]
+  },
+  "DBE_GET_POST_LETTER_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:3664"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_Gpost_SEL",
+    "gup_get_post_blacklist"
+   ]
+  },
+  "DBE_GET_PURE_SECOND_SECURITY_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSecurity.cpp:1067"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_get_second_pw_Info"
+   ]
+  },
+  "DBE_GET_RECOMMEND_USER_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:4706"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_recommend_list_me"
+   ]
+  },
+  "DBE_GET_RIDING_PET_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserPet.cpp:1201",
+    "KncWX2Server/GameServer/GSUserPet.cpp:1271",
+    "KncWX2Server/GameServer/GSUserPet.cpp:1377",
+    "KncWX2Server/GameServer/GSUserPet.cpp:1546",
+    "KncWX2Server/GameServer/GSUserPet.cpp:1710"
+   ],
+   "sender_count": 5,
+   "sps": [
+    "P_GRiding_SEL"
+   ]
+  },
+  "DBE_GET_SECOND_SECURITY_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:111",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6362"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "mup_get_Comebackuser_info",
+    "mup_get_comeback_logout",
+    "mup_get_second_pw_Info",
+    "mup_update_Comebackuser_finish"
+   ]
+  },
+  "DBE_GET_SHARE_BANK_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4922",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5000"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GItemAttribute_SEL_BankItem",
+    "P_GItemInventorySize_SEL_Bank",
+    "P_GItemSeal_SEL_BankItem",
+    "P_GItem_GET_BankItem_New",
+    "gup_get_select_unit",
+    "gup_get_unit_uid",
+    "gup_get_unitclass_by_unituid"
+   ]
+  },
+  "DBE_GET_TEMP_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRoomCommon.cpp:2338"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_GET_TIME_DROP_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/CnRMEventProcess.cpp:174",
+    "KncWX2Server/CenterServer/CnServer.cpp:173"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_DropEvent_SEL"
+   ]
+  },
+  "DBE_GET_TIME_RANDOM_ITEM_EVENT_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/RandomItemEventManager.cpp:30"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LEvent_Christmas_SEL"
+   ]
+  },
+  "DBE_GET_TOTAL_CCU_FOR_WAIT_QUEUE_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/WaitQueueManager.cpp:90"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LChannelList_SEL"
+   ]
+  },
+  "DBE_GET_WEB_RANKING_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/RankingManager.cpp:287",
+    "KncWX2Server/LoginServer/RankingManager.cpp:867"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "gup_get_rank_exp",
+    "gup_get_rank_vs"
+   ]
+  },
+  "DBE_GET_WISH_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:595",
+    "KncWX2Server/GameServer/GSUserSession.cpp:668",
+    "KncWX2Server/GameServer/GSUserSession.cpp:868",
+    "KncWX2Server/GameServer/GSUserSession.cpp:1010"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "gup_get_WishList"
+   ]
+  },
+  "DBE_GIVE_UP_QUEST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserQuestManager.cpp:737"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_delete_quest"
+   ]
+  },
+  "DBE_GUILD_LEVEL_UP_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/Guild.cpp:1300"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_guild_level",
+    "gup_update_guild_skill_point"
+   ]
+  },
+  "DBE_IDENTIFY_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2969"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_INCREASE_DEFENCE_CRYSTAL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GlobalServer/WorldMissionManager.cpp:584"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LDefense_Crystal_SET"
+   ]
+  },
+  "DBE_INIT_GUILD_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:1609"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_delete_all_guild_skill"
+   ]
+  },
+  "DBE_INIT_SKILL_TREE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:3864"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GSkill_New_All_DEL_20131212"
+   ]
+  },
+  "DBE_INSERT_ADVERTISEMENT_EVENT_INFO_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserEventManager.cpp:426"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GAdvertisementEvent_INT"
+   ]
+  },
+  "DBE_INSERT_BUY_PERSONAL_SHOP_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserPersonalShop.cpp:1311",
+    "KncWX2Server/GameServer/GSUserPersonalShop.cpp:2428"
+   ],
+   "sender_count": 2,
+   "sps": []
+  },
+  "DBE_INSERT_CASH_SKILL_POINT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:447",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:463",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:886",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:900",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1946",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1958",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8761",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8777",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3771",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3785"
+   ],
+   "sender_count": 10,
+   "sps": [
+    "gup_insert_cash_skill_point_info",
+    "gup_update_cash_skill_period"
+   ]
+  },
+  "DBE_INSERT_CONNECT_EVENT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": [
+    "lup_insert_pirate_EventInfo"
+   ]
+  },
+  "DBE_INSERT_GUILD_CASH_SKILL_POINT_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/Guild.cpp:1854"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_insert_guild_cash_skill_point_info",
+    "gup_update_guild_cash_skill_period"
+   ]
+  },
+  "DBE_INSERT_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserDungeon.cpp:949",
+    "KncWX2Server/GameServer/GSUserPvp.cpp:803"
+   ],
+   "sender_count": 2,
+   "sps": []
+  },
+  "DBE_INSERT_LETTER_TO_POST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:623"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GPost_INS"
+   ]
+  },
+  "DBE_INSERT_LOGIN_RESULT_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/ChannelServer.cpp:517"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsLoginLOG_INS"
+   ]
+  },
+  "DBE_INSERT_PERIOD_PSHOP_AGENCY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:1775",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1015",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8874",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3671",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3709",
+    "KncWX2Server/GameServer/GSUserPersonalShop.cpp:1558"
+   ],
+   "sender_count": 6,
+   "sps": [
+    "P_GPshopInfo_INT"
+   ]
+  },
+  "DBE_INSERT_PURCHASED_CASH_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1180",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9082"
+   ],
+   "sender_count": 2,
+   "sps": []
+  },
+  "DBE_INSERT_PURCHASED_CASH_PACKAGE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:2047"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_INSERT_REWARD_TO_POST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:2974",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:2997",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:3011",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:4241",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:4306",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:4365",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8941",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8955",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9676",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:10789",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11456",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:1474",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:1492",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:1503",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:1518",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2570",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2584",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2595",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2609",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:4150"
+   ],
+   "sender_count": 36,
+   "sps": [
+    "gup_insert_post_item"
+   ]
+  },
+  "DBE_INSERT_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:3289"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GSkill_New_UPD",
+    "gup_update_cash_skill_point_info"
+   ]
+  },
+  "DBE_INSERT_TITLE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserAdminCheat.cpp:1370",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:3446",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:3557",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3948",
+    "KncWX2Server/GameServer/UserTitleManager.cpp:1209",
+    "KncWX2Server/LoginServer/LoginServer.cpp:1220"
+   ],
+   "sender_count": 6,
+   "sps": [
+    "gup_insert_Title",
+    "gup_update_title"
+   ]
+  },
+  "DBE_INSERT_TO_INVENTORY_PICK_UP_FROM_PSHOP_AGENCY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserPersonalShop.cpp:2692"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_INSERT_TRADE_ITEM_BY_SERVER_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/CnProxy.cpp:324",
+    "KncWX2Server/GameServer/CnProxy.cpp:355",
+    "KncWX2Server/GameServer/LoginProxy.cpp:293"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "gup_admin_update_unit_gamepoint"
+   ]
+  },
+  "DBE_INSERT_TRADE_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": []
+  },
+  "DBE_INSERT_TUTORIAL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:3085"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_insert_tutor"
+   ]
+  },
+  "DBE_INSERT_WARP_VIP_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:545",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1048",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8908"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_GVIPTicket_SET"
+   ]
+  },
+  "DBE_INSERT_WEDDING_REWARD_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11261",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11273",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11291"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_GCouple_Info_INT_UPD",
+    "gup_insert_post_item"
+   ]
+  },
+  "DBE_INVITE_GUILD_NICKNAME_CHECK_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:534"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_unit_uid"
+   ]
+  },
+  "DBE_ITEM_CONVERT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5365"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_ITEM_EVALUATE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5152"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GItemSocket_Random_INT_UPD"
+   ]
+  },
+  "DBE_ITEM_EXCHANGE_LIMIT_CHECK_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": [
+    "P_MEvent_ExchangeQuantity_UPT"
+   ]
+  },
+  "DBE_ITEM_EXCHANGE_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4389"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LExchangeLog_INS"
+   ]
+  },
+  "DBE_ITEM_EXCHANGE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4827",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5727"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GEventTradeCount_UPD"
+   ]
+  },
+  "DBE_ITEM_EXTRACT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5858"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_ITEM_MANUFACTURE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2073"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_JOIN_ACCOUNT_CHECK_IP_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:448"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_insert_hacking_user"
+   ]
+  },
+  "DBE_JOIN_GUILD_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:578"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_create_guild_member"
+   ]
+  },
+  "DBE_KEYBOARD_MAPPING_INFO_READ_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:540"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_MUserKeyBoard_GET"
+   ]
+  },
+  "DBE_KEYBOARD_MAPPING_INFO_WRITE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5040"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_MUserKeyBoard_INT"
+   ]
+  },
+  "DBE_KICK_GUILD_MEMBER_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:808"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_delete_guild_member",
+    "gup_update_guild_member_exp"
+   ]
+  },
+  "DBE_KNM_REQUEST_NEW_FRIEND_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:84"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GDenyOption_SEL",
+    "gup_get_MessengerSN",
+    "gup_get_unit_uid"
+   ]
+  },
+  "DBE_LOAD_PSHOP_AGENCY_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginServer.cpp:255"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GPShopItem_SEL",
+    "gup_get_PShop_info",
+    "gup_update_PShop_info_IsPShopOpen"
+   ]
+  },
+  "DBE_LOAD_WEDDING_HALL_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/WeddingHallManager.cpp:32"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_WeddingInfo_SEL"
+   ]
+  },
+  "DBE_LOG_STATISTICS_INFO_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp",
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/LogManager.cpp:189"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LServer_ErrorLog_INS"
+   ]
+  },
+  "DBE_MAKE_FRIEND_GROUP_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:1087"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_group_make"
+   ]
+  },
+  "DBE_MODIFY_REG_GUILD_AD_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3472"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_delete_guild_bbs",
+    "gup_insert_guild_bbs"
+   ]
+  },
+  "DBE_MOVE_FRIEND_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:984"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_move"
+   ]
+  },
+  "DBE_MY_UNIT_AND_INVENTORY_INFO_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSecurity.cpp:452"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GBankShare_CHK",
+    "P_GItemSocket_Random_SEL",
+    "P_GItem_Equipped_Item_SEL",
+    "P_GUnit_Userinfo_GET",
+    "gup_get_attribute",
+    "gup_get_my_guild_info",
+    "gup_get_user_info"
+   ]
+  },
+  "DBE_NEW_ACCOUNT_QUEST_GAME_DB_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:5251"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_NEW_ACCOUNT_QUEST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserAccountQuestManager.cpp:601"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_MQuests_INS_UPT"
+   ]
+  },
+  "DBE_NEW_BLACKLIST_USER_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2136"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_insert_blacklist"
+   ]
+  },
+  "DBE_NEW_POST_BLACK_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:1155"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_insert_post_blacklist"
+   ]
+  },
+  "DBE_NEW_QUEST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserQuestManager.cpp:681"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_create_quest"
+   ]
+  },
+  "DBE_NEW_USER_JOIN_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:1229"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_create_user"
+   ]
+  },
+  "DBE_OPEN_PSHOP_AGENCY_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:552"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_PShopinfo"
+   ]
+  },
+  "DBE_OPEN_RANDOM_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:1830",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5627"
+   ],
+   "sender_count": 2,
+   "sps": []
+  },
+  "DBE_PET_AUTO_LOOTING_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3806"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GPet_Info_PickUP_UPT"
+   ]
+  },
+  "DBE_PICK_UP_FROM_PSHOP_AGENCY_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:1675"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GItem_Total_Pshop_New"
+   ]
+  },
+  "DBE_PREPARE_INSERT_LETTER_TO_POST_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:516",
+    "KncWX2Server/GameServer/GSUserLetter.cpp:1333"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GItem_Check",
+    "gup_check_insert_post_item"
+   ]
+  },
+  "DBE_PREPARE_REG_PSHOP_AGENCY_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": []
+  },
+  "DBE_PRESENT_CASH_ITEM_CHECK_NICKNAME_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:2332",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:2353"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "gup_get_unitclass_level",
+    "gup_get_userid_by_nickname"
+   ]
+  },
+  "DBE_PVP_MATCH_RESULT_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/PvPRoom.cpp:642"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LArenaUIDCreate_SEL",
+    "P_LUnitPVPLog_INS"
+   ]
+  },
+  "DBE_QUEST_COMPLETE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserQuestManager.cpp:3036"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GUnit_UPD_UnitClass_20131212",
+    "gup_complete_quest"
+   ]
+  },
+  "DBE_QUIT_USER_PVP_RESULT_UPDATE_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/CnProxy.cpp:438"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_READ_LETTER_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:1087"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_read_post_letter"
+   ]
+  },
+  "DBE_RECOMMEND_USER_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:312"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_update_isrecommend"
+   ]
+  },
+  "DBE_RECOMMEND_USER_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2674"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_insert_recommend"
+   ]
+  },
+  "DBE_REGISTRATION_GUILD_AD_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3370"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_delete_guild_bbs",
+    "gup_insert_guild_bbs"
+   ]
+  },
+  "DBE_REGIST_GLOBAL_MISSION_CLEAR_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRoomCommon.cpp:1722"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GEvent_GlobalMission_INS"
+   ]
+  },
+  "DBE_REG_ABUSER_AUTOMATIC_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": [
+    "P_AbuserList_INS"
+   ]
+  },
+  "DBE_REG_DUNGEON_CLEAR_TIME_HACK_USER_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/DungeonRoom.cpp:1492"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LDungeonTimeHackUser_INS"
+   ]
+  },
+  "DBE_REG_PSHOP_AGENCY_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:898"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GItem_Total_Pshop_New",
+    "gup_update_PShop_info_PShopName"
+   ]
+  },
+  "DBE_REG_REJECTED_USER_NOT": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3940"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_insert_rejected_user"
+   ]
+  },
+  "DBE_REG_SKILL_NOTE_MEMO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:4937"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_insert_note"
+   ]
+  },
+  "DBE_REG_TRADE_BLOCK_USER_NOT": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:3955"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_insert_TradeBlock_user"
+   ]
+  },
+  "DBE_RELATIONSHIP_INFO_GAME_DB_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:4330"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_Info_SEL_PartnerInfo",
+    "P_GItem_Equipped_Item_SEL"
+   ]
+  },
+  "DBE_RELEASE_PET_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11383"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GPet_Info_DEL"
+   ]
+  },
+  "DBE_RELEASE_RIDING_PET_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11229",
+    "KncWX2Server/GameServer/GSUserPet.cpp:1689"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GRiding_UPD_Deleted"
+   ]
+  },
+  "DBE_RENAME_FRIEND_GROUP_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:1167"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_group_rename"
+   ]
+  },
+  "DBE_REPORT_HACK_USER_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:4564",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:5728",
+    "KncWX2Server/GameServer/GSUserSecurity.cpp:107"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "mup_insert_hackerlist"
+   ]
+  },
+  "DBE_REQUEST_FRIEND_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:332"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_request"
+   ]
+  },
+  "DBE_RESET_GUILD_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGuild.cpp:1457"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_guild_cash_skill_point_info",
+    "gup_update_guild_skill_info_new",
+    "gup_update_guild_skill_point"
+   ]
+  },
+  "DBE_RESET_PERIOD_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:3744"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_item_period"
+   ]
+  },
+  "DBE_RESET_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:3597"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GSkill_New_UPD",
+    "gup_update_cash_skill_point_info"
+   ]
+  },
+  "DBE_RESOLVE_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2237"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_RESTORE_ITEM_EVALUATE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5273"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GItemSocket_Random_INT_UPD"
+   ]
+  },
+  "DBE_RESTORE_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4025"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_Enchant"
+   ]
+  },
+  "DBE_SEAL_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4461"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_item_seal"
+   ]
+  },
+  "DBE_SEARCH_UNIT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:1794",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:1838"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "gup_get_unit_uid"
+   ]
+  },
+  "DBE_SEND_PHONE_MSG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnSMSDBThread.cpp",
+    "KncWX2Server/ChannelServer/ChannelSMSDBThread.cpp",
+    "KncWX2Server/GameServer/GSSMSDBThread.cpp",
+    "KncWX2Server/GlobalServer/GlobalSMSDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginSMSDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/CnHackingCheckManager.cpp:414",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:2940",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9791",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:619",
+    "KncWX2Server/GameServer/GSUserLetter.cpp:680",
+    "KncWX2Server/GameServer/GSUserSession.cpp:1889",
+    "KncWX2Server/GameServer/UserAbuserManager.cpp:386"
+   ],
+   "sender_count": 7,
+   "sps": []
+  },
+  "DBE_SERVERGROUP_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/ChannelServer/ChannelServer.cpp:300"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LServerList_By_ServerSetID_SEL"
+   ]
+  },
+  "DBE_SERVER_OFF_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp",
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/BaseServer.cpp:360"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LServerList_UPD"
+   ]
+  },
+  "DBE_SERVER_ON_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp",
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/BaseServer.cpp:619"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LCenterProxy_By_ServerSetID_SEL",
+    "P_LCenterProxy_By_ServerUID_SEL",
+    "P_LChannelList_By_ServerUID_SEL",
+    "P_LChannelReward_SEL",
+    "P_LGlobalProxy_By_ServerSetID_SEL",
+    "P_LLoginProxy_By_ServerSetID_SEL",
+    "P_LLoginProxy_By_ServerUID_SEL",
+    "P_LServerList_By_PublicIP_SEL",
+    "P_LServerList_UPD",
+    "P_LSquareTable_SEL",
+    "lup_get_LGlobalProxy"
+   ]
+  },
+  "DBE_SEUCCESS_SECOND_SECURITY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSecurity.cpp:484"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_update_second_pw_authsuccess"
+   ]
+  },
+  "DBE_SHARING_BACK_OPEN_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1001",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8897",
+    "KncWX2Server/GameServer/UserQuestManager.cpp:3164"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_GBankShare_INS"
+   ]
+  },
+  "DBE_SOCKET_EXPAND_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:6412"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GItemSocket_SET"
+   ]
+  },
+  "DBE_SOCKET_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2752"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GItemSocket_SET"
+   ]
+  },
+  "DBE_SPIRIT_STATISTICS_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:1087"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsSpiritLog_INS"
+   ]
+  },
+  "DBE_START_CHECK_POWER_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6024"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GEventElesisClassChange_SET"
+   ]
+  },
+  "DBE_STOP_SALE_PSHOP_AGENCY_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:106",
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:123",
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:1511",
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:1540"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "gup_update_PShop_info_On_Off"
+   ]
+  },
+  "DBE_SUMMON_PET_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserPet.cpp:292"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_pet_call"
+   ]
+  },
+  "DBE_SYNC_ED_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:473"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GUnit_UPT_POST_GP"
+   ]
+  },
+  "DBE_TICK_PERFORMANCE_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/ChannelServer/ChannelLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp",
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/SimLayerTickChecker.cpp:63"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LServerSimLayerTickLog_INS"
+   ]
+  },
+  "DBE_TIME_ENCHANT_EVENT_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/GameSysVal/GameSysVal.cpp:1316",
+    "KncWX2Server/GlobalServer/GlobalServer.cpp:193"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LEvent_RandomEnchant_SEL"
+   ]
+  },
+  "DBE_TIME_ENCHANT_EVENT_INFO_UPDATE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GlobalServer/GlobalUser.cpp:775"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LEvent_RandomEnchant_UPD"
+   ]
+  },
+  "DBE_TRADE_COMPLETE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserTrade.cpp:1157"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_UDP_CHECK_KICK_USER_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/Room.cpp:2617"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LAccusationLog_INT"
+   ]
+  },
+  "DBE_UNBLOCK_FRIEND_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserMessenger.cpp:771"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_friend_block_unblock"
+   ]
+  },
+  "DBE_UNLIMITED_SECOND_CHANGE_JOB_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp:12342"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LUnlimitUnitClassChangeLog_INS"
+   ]
+  },
+  "DBE_UNSEAL_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4551"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_update_item_seal"
+   ]
+  },
+  "DBE_UNSEAL_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:562",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1129",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9028",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:3917"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "gup_insert_unsealed_skill"
+   ]
+  },
+  "DBE_UPDATE_CCU_INFO_NOT": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/ServerCCUManager.cpp:51",
+    "KncWX2Server/LoginServer/ServerCCUManager.cpp:126"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LServerList_CCU_UPD",
+    "P_StatCCUMinuteGuestUser_INS",
+    "P_StatCCUMinute_INS"
+   ]
+  },
+  "DBE_UPDATE_CHECK_POWER_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11475",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:11532"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GEventElesisClassChange_SET"
+   ]
+  },
+  "DBE_UPDATE_EVENT_MONSTER_KILL_INFO_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/DungeonRoom.cpp:4055"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LExpo_Event_UPD"
+   ]
+  },
+  "DBE_UPDATE_EVENT_TIME_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserEventManager.cpp:149",
+    "KncWX2Server/GameServer/UserEventManager.cpp:259"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "gup_update_30min",
+    "gup_update_event_account_nor"
+   ]
+  },
+  "DBE_UPDATE_GLOBAL_MISSION_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GlobalServer/GlobalMissionManager.cpp:502"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LEvent_GlobalMission_UPD"
+   ]
+  },
+  "DBE_UPDATE_GUILD_EXP_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserGuildManager.cpp:147"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "gup_get_guild_info",
+    "gup_update_guild_exp",
+    "gup_update_guild_member_exp"
+   ]
+  },
+  "DBE_UPDATE_INVENTORY_ITEM_POS_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:3097"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_UPDATE_IS_LOGIN_NOT": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:1103",
+    "KncWX2Server/LoginServer/LoginUser.cpp:1181",
+    "KncWX2Server/LoginServer/LoginUser.cpp:1210"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "mup_update_UserUID_Count",
+    "mup_update_islogin"
+   ]
+  },
+  "DBE_UPDATE_LOGIN_TIME_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:590",
+    "KncWX2Server/GameServer/GSUserSession.cpp:663",
+    "KncWX2Server/GameServer/GSUserSession.cpp:863",
+    "KncWX2Server/GameServer/GSUserSession.cpp:1005"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "mup_update_login_time"
+   ]
+  },
+  "DBE_UPDATE_MODULE_INFO_LIST_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/DLLManager.cpp:45",
+    "KncWX2Server/LoginServer/DLLManager.cpp:95"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LModuleTable_INS",
+    "P_LModuleTable_UPD"
+   ]
+  },
+  "DBE_UPDATE_PAKCET_MORNITORING_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/PacketMornitoring/PacketMornitoring.cpp:199"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LServer_CnProxy_Packet_Count_INS",
+    "P_LServer_GSUser_Packet_Latency_INS"
+   ]
+  },
+  "DBE_UPDATE_REWARD_COMPLETE_JP_EVENT_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSRelayDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": []
+  },
+  "DBE_UPDATE_SEAL_DATA_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:719",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:788"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "gup_update_item_seal"
+   ]
+  },
+  "DBE_UPDATE_SECURITY_TYPE_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9602"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_update_securitytype"
+   ]
+  },
+  "DBE_UPDATE_SERVER_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": [
+    "P_StatCCUMinuteGuestUser_INS"
+   ]
+  },
+  "DBE_UPDATE_SHARE_ITEM_FOR_MOVE_SLOT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:815"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_UPDATE_SHARE_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": []
+  },
+  "DBE_UPDATE_TIME_RANDOM_ITEM_EVENT_RESULT_NOT": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/RandomItemEventManager.cpp:155"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LEvent_Christmas_UPD"
+   ]
+  },
+  "DBE_UPDATE_UNIT_CLASS_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:2910",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:1526",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2449"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_UnitStatistics_UnitClass_UPD"
+   ]
+  },
+  "DBE_UPDATE_UNIT_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:1007"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_UPDATE_USER_INFO_TO_RELAY_DB_JP_EVENT_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSRelayDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": []
+  },
+  "DBE_USE_FINALITY_SKILL_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5960"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_USE_ITEM_IN_INVENTORY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:4198"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_VERIFY_SERVER_CONNECT_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/GlobalServer/GlobalLogDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/CnUser.cpp:376",
+    "KncWX2Server/GlobalServer/GlobalUser.cpp:332",
+    "KncWX2Server/LoginServer/LoginUser.cpp:918"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_LServerList_Verify_Connect_SEL"
+   ]
+  },
+  "DBE_WEDDING_COMPLETE_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/WeddingHall.cpp:815"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_Info_INT_UPD",
+    "P_GCouple_WeddingInfo_UPD"
+   ]
+  },
+  "DBE_WEDDING_HALL_INFO_UPDATE_NOT": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/WeddingHallManager.cpp:106",
+    "KncWX2Server/LoginServer/WeddingHallManager.cpp:111"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_GCouple_WeddingInfo_UPD"
+   ]
+  },
+  "DBE_WEDDING_ITEM_DELETE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:861"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "DBE_WEDDING_ITEM_FIND_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/LoginServer/LoginUser.cpp:4384"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GUnitNickName_SEL_UnitUID"
+   ]
+  },
+  "DBE_WEDDING_ITEM_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:808"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_WeddingInvitation_SEL"
+   ]
+  },
+  "DBE_WEDDING_PROPOSE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:687"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_GCouple_WeddingInfo_INT"
+   ]
+  },
+  "DBE_WRITE_COME_BACK_END_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9647"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_update_Comebackuser_finish"
+   ]
+  },
+  "DBE_WRITE_COME_BACK_LOGOUT_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:9707"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_insert_comeback_logout"
+   ]
+  },
+  "DBE_WRITE_COME_BACK_REWARD_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:3458"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "mup_create_Comebackuser_info"
+   ]
+  },
+  "DBE_WRITE_LETTER_AND_TRADE_MOINTORING_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:804",
+    "KncWX2Server/GameServer/GSUserTrade.cpp:888"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LPost_TradeMonitor_INS"
+   ]
+  },
+  "DBE_WRITE_RELATIONSHIP_INFO_LOG_REQ": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/WeddingHall.cpp:877",
+    "KncWX2Server/CenterServer/WeddingHall.cpp:892",
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:322",
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:330",
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:1973",
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:1980",
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:2282",
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:2289",
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:2328",
+    "KncWX2Server/GameServer/GSUserRelationship.cpp:2344"
+   ],
+   "sender_count": 10,
+   "sps": [
+    "P_LCoupleSystemLog_INT"
+   ]
+  },
+  "EBILL_BUY_PRODUCT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/OnlyGlobal/AuthAndBilling/TW/GSGASHBillingThread.cpp:439",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1446",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1454",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1457",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1470",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1474",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1479",
+    "KncWX2Server/GameServer/GSUserDungeon.cpp:1105",
+    "KncWX2Server/GameServer/GSUserDungeon.cpp:1111",
+    "KncWX2Server/GameServer/GSUserDungeon.cpp:1113",
+    "KncWX2Server/GameServer/GSUserDungeon.cpp:1117",
+    "KncWX2Server/GameServer/GSUserDungeon.cpp:1121"
+   ],
+   "sender_count": 12,
+   "sps": []
+  },
+  "EBILL_CHECK_BALANCE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:81"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "EBILL_CHECK_PRODUCT_INFO_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/BillManager.cpp:347"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "EBILL_EXCHANGE_CASH_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": []
+  },
+  "EBILL_EXCHANGE_CASH_RESERVE_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": []
+  },
+  "EBILL_GIFT_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/OnlyGlobal/AuthAndBilling/TW/GSGASHBillingThread.cpp:508",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1887",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1895",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1898",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1909",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1913"
+   ],
+   "sender_count": 6,
+   "sps": []
+  },
+  "EBILL_INVENTORY_INQUIRY_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1327"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "EBILL_PICK_UP_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1680",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:307",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:392",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1523",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8383",
+    "KncWX2Server/GameServer/GSUserGuild.cpp:1161"
+   ],
+   "sender_count": 6,
+   "sps": []
+  },
+  "EBILL_PREPARE_BUY_PRODUCT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1247"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "EBP_BuyCashItemLockerCount_CHK"
+   ]
+  },
+  "EBILL_PREPARE_GIFT_ITEM_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1868"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "EBP_BuyCashItemLockerCount_CHK"
+   ]
+  },
+  "EBILL_USE_COUPON_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:233",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:247",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:332"
+   ],
+   "sender_count": 3,
+   "sps": []
+  },
+  "EBILL_USE_COUPON_RESERVE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:242"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "EBILL_USE_COUPON_RESULT_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSBillingDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginBillingDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/OnlyGlobal/AuthAndBilling/TW/GSGASHBillingThread.cpp:353"
+   ],
+   "sender_count": 1,
+   "sps": []
+  },
+  "EGS_CHANGE_OPTION_PLAY_GUIDE_REQ": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:1059",
+    "KncWX2Server/GameServer/GSUserGameCommon.h:64",
+    "X2Lib/X2State.cpp:2489"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "mup_set_play_guide"
+   ]
+  },
+  "ELG_CHANNEL_CHANGE_NEXON_USER_AUTHENTICATE_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:1663",
+    "KncWX2Server/LoginServer/LoginUser.cpp:1029"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "mup_auth_user",
+    "mup_get_UserUID_Count",
+    "mup_get_hackerlist",
+    "mup_get_second_pw_Info",
+    "mup_update_user_otp",
+    "mup_verify_user_otp"
+   ]
+  },
+  "ELG_NEXON_USER_AUTHENTICATE_REQ": {
+   "handler_files": [
+    "KncWX2Server/LoginServer/LoginAccountDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserSession.cpp:338",
+    "KncWX2Server/LoginServer/LoginUser.cpp:1006"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "mup_auth_user",
+    "mup_create_nx_user",
+    "mup_get_UserUID_Count",
+    "mup_get_hackerlist",
+    "mup_update_user_otp",
+    "mup_verify_user_otp"
+   ]
+  },
+  "ELOG_ABNORMAL_DISCONNECT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSSimLayer.cpp:1165"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsAbnormalReason_SEL"
+   ]
+  },
+  "ELOG_ATTACH_ITEM_ENCHANT_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4135"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsCharmItemLog_Direct_INS"
+   ]
+  },
+  "ELOG_ATTRIB_ATTACH_ITEM_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4712"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsAttrib_AttachLog_INS"
+   ]
+  },
+  "ELOG_BATTLE_FIELD_LEAVE_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/BattleFieldRoom.cpp:951"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LFieldLog_INS"
+   ]
+  },
+  "ELOG_BUY_CASH_ITEM_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:2198",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1587",
+    "KncWX2Server/GameServer/GSUserCashShop_Global.cpp:1696",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8116"
+   ],
+   "sender_count": 4,
+   "sps": [
+    "P_LCashSalesLog_INS"
+   ]
+  },
+  "ELOG_CASH_ITEM_RESOLVE_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2219"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsDecomposition_INS"
+   ]
+  },
+  "ELOG_CASH_PRODUCT_LIST_UPDATE_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GameServer.cpp:438",
+    "KncWX2Server/GameServer/GameServer.cpp:1061"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LProductList_INS"
+   ]
+  },
+  "ELOG_CHANGE_NICK_NAME_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:2419"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsNickNameRestore_INS"
+   ]
+  },
+  "ELOG_CHARM_ITEM_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:1760",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5503"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_StatsCharmItemLog_INS"
+   ]
+  },
+  "ELOG_CHAT_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [],
+   "sender_count": 0,
+   "sps": [
+    "P_ChatLog_INS"
+   ]
+  },
+  "ELOG_CHEAT_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:1185"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_CheatLog_INS"
+   ]
+  },
+  "ELOG_COLLECTION_OF_RELAY_AND_P2P_INFO_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/BattleFieldRoom.cpp:210",
+    "KncWX2Server/CenterServer/DungeonRoom.cpp:268",
+    "KncWX2Server/CenterServer/PvPRoom.cpp:1684"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_LP2P_RelayLog_INS"
+   ]
+  },
+  "ELOG_DELETE_NICK_NAME_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:4420"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsNickNameChange_INS"
+   ]
+  },
+  "ELOG_ED_ABUSER_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserAbuserManager.cpp:216"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsMoneyLog_INS"
+   ]
+  },
+  "ELOG_ENCHANT_ABUSER_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2399",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2412"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_StatsEnchantLog_INS"
+   ]
+  },
+  "ELOG_ENCHANT_ITEM_BREAK_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2531"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsItemBreak_INS"
+   ]
+  },
+  "ELOG_ENCHANT_SUPPORT_MATERIAL_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2446"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_statsEnchantAid_INS"
+   ]
+  },
+  "ELOG_EXPAND_BANK_INVENTORY_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:6096"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "lup_insert_inventory_ED_log"
+   ]
+  },
+  "ELOG_EXPAND_SKILL_PAGE_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6256"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LSkillPageExpandLog_INT"
+   ]
+  },
+  "ELOG_GEN_FIELD_MIDDLE_BOSS_STAT_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/BattleFieldRoom.cpp:2658"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsFieldBossSpawn_INS"
+   ]
+  },
+  "ELOG_GET_PURCHASED_CASH_ITEM_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:241",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:285",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:641",
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:1815",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:8550"
+   ],
+   "sender_count": 5,
+   "sps": [
+    "P_StatsCashLog_INS"
+   ]
+  },
+  "ELOG_HENIR_DUNGEON_CLEAR_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/DungeonRoom.cpp:1376"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsTimeSpaceTop100_INS"
+   ]
+  },
+  "ELOG_HENIR_HACKING_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/DungeonRoom.cpp:1268"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LHenirHackUserLog_INS"
+   ]
+  },
+  "ELOG_HIGH_ENCHANT_ITEM_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2499"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LEnchantLog_INS"
+   ]
+  },
+  "ELOG_INIT_SKILL_TREE_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:3944"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsAllSkillDelete_INS"
+   ]
+  },
+  "ELOG_INSERT_ABUSER_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/PvPRoom.cpp:3886"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsAbusingLog_INS"
+   ]
+  },
+  "ELOG_INSERT_CASH_SKILL_POINT_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserCashShop.cpp:2570"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsCSPLog_INS"
+   ]
+  },
+  "ELOG_INSERT_PERSONAL_SHOP_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp",
+    "KncWX2Server/LoginServer/LoginLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/PersonalShop.cpp:1068",
+    "KncWX2Server/LoginServer/PersonalShopAgency.cpp:1496"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_STrade_INS",
+    "lup_insert_store_log"
+   ]
+  },
+  "ELOG_INSERT_TRADE_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/Trade.cpp:932",
+    "KncWX2Server/CenterServer/Trade.cpp:949"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LTrade_INS"
+   ]
+  },
+  "ELOG_ITEM_ABUSER_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/UserAbuserManager.cpp:195"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsGetItemLog_INS"
+   ]
+  },
+  "ELOG_ITEM_TRADE_ERROR_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserLetter.cpp:357",
+    "KncWX2Server/GameServer/GSUserTrade.cpp:817"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LItemTradeError_INT"
+   ]
+  },
+  "ELOG_KILL_FIELD_MIDDLE_BOSS_STAT_NOT": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/CenterServer/BattleFieldRoom.cpp:4673"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsFieldBossKill_INS"
+   ]
+  },
+  "ELOG_KOM_FILE_CHECK_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:6076"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LKomFileLog_INT"
+   ]
+  },
+  "ELOG_MEGAPHONE_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:4563"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsMegaphone_INS"
+   ]
+  },
+  "ELOG_RESOLVE_JACKPOT_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:2201"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsJackPot_INS"
+   ]
+  },
+  "ELOG_RESTORE_ITEM_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4033"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsItemResurrection_INS"
+   ]
+  },
+  "ELOG_RESURRECTION_STONE_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserDungeon.cpp:1168"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_ResurrectionStoneLog_INS"
+   ]
+  },
+  "ELOG_STAT_DISCONNECT_REASON": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/Statistics.cpp:251"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LDisconnectReason_INS",
+    "P_LDisconnectReason_New_INS"
+   ]
+  },
+  "ELOG_STAT_DISCONNECT_USERFSM": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/Statistics.cpp:253"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LDisconnectUserFSM_INS"
+   ]
+  },
+  "ELOG_STAT_ED": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/Statistics.cpp:247"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsMoneySupply_INS"
+   ]
+  },
+  "ELOG_STAT_FPS": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/Statistics.cpp:243"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_FrameRate_SET"
+   ]
+  },
+  "ELOG_STAT_ITEM_DB": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/Statistics.cpp:258"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LItemLog_INS"
+   ]
+  },
+  "ELOG_STAT_PLAY_TIME": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSAccountDBThread.cpp",
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:1136",
+    "KncWX2Server/GameServer/GSUserFunction.cpp:1139"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LConnectLog_INS",
+    "mup_insert_user_play_time_all"
+   ]
+  },
+  "ELOG_STAT_PVP_MAP": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/Statistics.cpp:241"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsVsMap_SET"
+   ]
+  },
+  "ELOG_STAT_QUEST": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/Statistics.cpp:249"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsQuestInfo_SET"
+   ]
+  },
+  "ELOG_STAT_RES_STONE": {
+   "handler_files": [
+    "KncWX2Server/CenterServer/CnLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/Common/Statistics.cpp:245"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsStoneCnt_SET"
+   ]
+  },
+  "ELOG_TRAFFIC_ATTACKER_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:582"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_statsHackUser_INS"
+   ]
+  },
+  "ELOG_UPDATE_SHARE_ITEM_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4981",
+    "KncWX2Server/GameServer/GSUserInventory.cpp:5052"
+   ],
+   "sender_count": 2,
+   "sps": [
+    "P_LTradeBank_INT"
+   ]
+  },
+  "ELOG_UPDATE_STONE_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSGameDBThread.cpp:507"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "lup_update_stone_cnt"
+   ]
+  },
+  "ELOG_USER_CHARACTER_LOG_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:1251",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:397",
+    "KncWX2Server/GameServer/GSUserGameCommon.cpp:497"
+   ],
+   "sender_count": 3,
+   "sps": [
+    "P_LCharacterLog_INS"
+   ]
+  },
+  "ELOG_USER_STATISTICS": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserFunction.cpp:1073"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_LUnitStatistics_SET"
+   ]
+  },
+  "ELOG_USE_SEAL_ITEM_NOT": {
+   "handler_files": [
+    "KncWX2Server/GameServer/GSLogDBThread.cpp"
+   ],
+   "dispatched": true,
+   "senders": [
+    "KncWX2Server/GameServer/GSUserInventory.cpp:4469"
+   ],
+   "sender_count": 1,
+   "sps": [
+    "P_StatsSealLog_INS"
+   ]
+  }
+ }
+}

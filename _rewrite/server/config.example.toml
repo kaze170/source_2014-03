@@ -1,0 +1,61 @@
+# Copy to config.toml and edit. Every key is optional (defaults in src/config.ts).
+# Layout: doc 07 §4.3.1; decisions: 99 U3/U4/U6/U11/D1/D3.
+
+[server]
+publicIP        = "127.0.0.1"   # sent to the client as Channel/GS/TR address
+bindIP          = "0.0.0.0"
+serverGroupID   = 0
+serverGroupName = "Elsword HK"
+dataDir         = "data"
+clientVersion   = "V4.0313.7"   # must equal SetClientVersion_LUA in Config_HK_SERVICE.lua
+spi0Key         = "cp949"       # "utf8" for the 2026 rebuilt x2.exe (doc 02 §3)
+gameDataDir     = ""            # "" = ../data/gamedata (tools/extract_gamedata.ts output)
+
+[channel]
+port          = 9400
+authFailLimit = 10
+
+[[game]]
+serverUID = 1
+channelID = 1
+name      = "頻道 1"
+port      = 9300
+udpPort   = 9310
+maxUser   = 500
+rollType  = 0
+
+[tr]
+port              = 9301   # hard-coded in the client
+timeoutSec        = 600
+enforceClientPort = true   # false only for tests (allows another port)
+
+[net]
+heartbeatSec     = 60
+gsAuthFailLimit  = 100
+checkSequenceNum = true
+
+[gameplay]
+unitSlotsDefault = 11
+createUnitPerDay = 4
+machineIDBlock   = true
+startSpirit      = 4800   # GSpirit of a new unit (0..MAX_SPIRIT of SpiritTable)
+
+[nickname]
+codepage = "cp950"
+
+[pvp.initial]
+rating  = 1000
+kfactor = 200
+
+[billing]
+initialCashPoint = 0
+
+[compat]
+skillExpireBug = false
+
+[checkkom.http]
+enabled = false
+port    = 80
+
+[account]
+autoCreate = true

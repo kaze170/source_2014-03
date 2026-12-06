@@ -1,0 +1,3338 @@
+{
+ "events": {
+  "exe_count": 1326,
+  "src_client_count": 1325,
+  "value_mismatch": [],
+  "only_in_source": [],
+  "only_in_exe": [
+   "EVENT_X2_STARTUP"
+  ]
+ },
+ "structs": {
+  "compared": 1029,
+  "identical": 907,
+  "name_order_diff": [
+   {
+    "struct": "KEGS_ADMIN_MODIFY_UNIT_LEVEL_ACK",
+    "source": [
+     "m_iOK",
+     "m_kUnitInfo"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_kUnitInfo",
+     "gap1BA[16]"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap1BA[16]"
+    ]
+   },
+   {
+    "struct": "KEGS_BUY_UNIT_CLASS_CHANGE_NOT",
+    "source": [
+     "m_iUnitUID",
+     "m_iNewUnitClass",
+     "m_vecSkillUnsealed",
+     "m_mapChangeMemo",
+     "m_vecChangeItem",
+     "m_vecChangeCompleteQuest",
+     "m_vecChangeInProgressQuest",
+     "m_kUnitInfo"
+    ],
+    "exe": [
+     "m_iUnitUID",
+     "m_iNewUnitClass",
+     "m_vecSkillUnsealed",
+     "m_mapChangeMemo",
+     "m_vecChangeItem",
+     "m_vecChangeCompleteQuest",
+     "m_vecChangeInProgressQuest",
+     "m_kUnitInfo",
+     "gap1FA[16]"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap1FA[16]"
+    ]
+   },
+   {
+    "struct": "KEGS_CHANGE_JOB_CASH_ITEM_NOT",
+    "source": [
+     "m_kUnitInfo"
+    ],
+    "exe": [
+     "m_kUnitInfo",
+     "gap1B6[16]"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap1B6[16]"
+    ]
+   },
+   {
+    "struct": "KEGS_CREATE_TC_ROOM_ACK",
+    "source": [
+     "m_iOK",
+     "m_kTCInfo",
+     "m_kRoomUserInfo"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_kTCInfo",
+     "m_kRoomUserInfo",
+     "gap1C2[16]"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap1C2[16]"
+    ]
+   },
+   {
+    "struct": "KEGS_CREATE_UNIT_ACK",
+    "source": [
+     "m_iOK",
+     "m_kUnitInfo",
+     "m_vecSkillSlot",
+     "m_wstrEnableDate"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_kUnitInfo",
+     "gap1BA[16]",
+     "m_vecSkillSlot",
+     "m_wstrEnableDate"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap1BA[16]"
+    ]
+   },
+   {
+    "struct": "KEGS_END_TC_GAME_ACK",
+    "source": [
+     "m_iOK",
+     "m_bIsSuccess",
+     "m_kUnitInfo"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_bIsSuccess",
+     "m_kUnitInfo",
+     "gap1BB[16]"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap1BB[16]"
+    ]
+   },
+   {
+    "struct": "KEGS_INTRUDE_START_NOT",
+    "source": [
+     "m_RoomState",
+     "m_StartPosIndex",
+     "m_IntruderSlot",
+     "m_bObserver"
+    ],
+    "exe": [
+     "m_RoomState",
+     "m_StartPosIndex",
+     "m_IntruderSlot",
+     "gap19E[16]",
+     "m_bObserver"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap19E[16]"
+    ]
+   },
+   {
+    "struct": "KEGS_JOIN_ROOM_NOT",
+    "source": [
+     "m_JoinSlot",
+     "m_StartPosIndex"
+    ],
+    "exe": [
+     "m_JoinSlot",
+     "gap199[16]",
+     "m_StartPosIndex"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap199[16]"
+    ]
+   },
+   {
+    "struct": "KEGS_STATE_CHANGE_GAME_INTRUDE_NOT",
+    "source": [
+     "m_RoomState",
+     "m_IntruderSlot"
+    ],
+    "exe": [
+     "m_RoomState",
+     "m_IntruderSlot",
+     "gap19A[16]"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap19A[16]"
+    ]
+   },
+   {
+    "struct": "KEGS_UPDATE_UNIT_INFO_NOT",
+    "source": [
+     "m_kUnitInfo",
+     "m_vecKInventorySlotInfo",
+     "m_mapItemObtained",
+     "m_bGameEnd"
+    ],
+    "exe": [
+     "m_kUnitInfo",
+     "gap1B6[16]",
+     "m_vecKInventorySlotInfo",
+     "m_mapItemObtained",
+     "m_bGameEnd"
+    ],
+    "only_source": [],
+    "only_exe": [
+     "gap1B6[16]"
+    ]
+   },
+   {
+    "struct": "KGlobalCashInfo",
+    "source": [
+     "m_ulCash"
+    ],
+    "exe": [
+     "m_ulCash[4]"
+    ],
+    "only_source": [
+     "m_ulCash"
+    ],
+    "only_exe": [
+     "m_ulCash[4]"
+    ]
+   },
+   {
+    "struct": "KRoomUserInfo",
+    "source": [
+     "m_iGSUID",
+     "m_iOwnerUserUID",
+     "m_sServerGroupID",
+     "m_cAuthLevel",
+     "m_bMale",
+     "m_ucAge",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_iNumResurrectionStone",
+     "m_wstrIP",
+     "m_usPort",
+     "m_wstrInternalIP",
+     "m_usInternalPort",
+     "m_iPartyUID",
+     "m_vecGamePlayStatus",
+     "m_vecBuffInfo",
+     "m_ucLevel",
+     "m_kGameStat",
+     "m_mapEquippedItem",
+     "m_mapSpecialItem",
+     "m_UnitSkillData",
+     "m_bIsPvpNpc",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_bIsWinBeforeMatch",
+     "m_cRank",
+     "m_cRankForServer",
+     "m_fKFactor",
+     "m_bIsRedistributionUser",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_bIsObserver",
+     "m_mapBonusRate",
+     "m_bIsRingofpvprebirth",
+     "m_bIsGuestUser",
+     "m_mapOngoingQuest",
+     "m_iTitleID",
+     "m_iGuildUID",
+     "m_wstrGuildName",
+     "m_ucMemberShipGrade",
+     "m_vecPet",
+     "m_setQuestInfo",
+     "m_bUseItem",
+     "m_setGoingQuestInfo",
+     "m_bComeBackUser",
+     "m_bHenirReward",
+     "m_setUseSkillBuffInPlay",
+     "m_bEnterCashShop",
+     "m_iRidingPetUID",
+     "m_usRidingPetID",
+     "m_cWeddingStatus",
+     "m_iLoverUnitUID",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount"
+    ],
+    "exe": [
+     "m_iGSUID",
+     "m_iOwnerUserUID",
+     "m_sServerGroupID",
+     "m_cAuthLevel",
+     "m_bMale",
+     "m_ucAge",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_iNumResurrectionStone",
+     "m_wstrIP",
+     "m_usPort",
+     "m_wstrInternalIP",
+     "m_usInternalPort",
+     "m_iPartyUID",
+     "m_vecGamePlayStatus",
+     "m_vecBuffInfo",
+     "m_ucLevel",
+     "m_kGameStat",
+     "m_mapEquippedItem",
+     "m_UnitSkillData",
+     "m_bIsPvpNpc",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_bIsWinBeforeMatch",
+     "m_cRank",
+     "m_cRankForServer",
+     "m_fKFactor",
+     "m_bIsRedistributionUser",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_bIsObserver",
+     "m_mapBonusRate",
+     "m_bIsRingofpvprebirth",
+     "m_bIsGuestUser",
+     "m_mapOngoingQuest",
+     "m_iTitleID",
+     "m_iGuildUID",
+     "m_wstrGuildName",
+     "m_ucMemberShipGrade",
+     "m_vecPet",
+     "m_setQuestInfo",
+     "m_bUseItem",
+     "m_bComeBackUser",
+     "m_bHenirReward",
+     "m_setUseSkillBuffInPlay",
+     "m_bEnterCashShop",
+     "m_iRidingPetUID",
+     "m_usRidingPetID",
+     "m_cWeddingStatus",
+     "m_iLoverUnitUID",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount"
+    ],
+    "only_source": [
+     "m_mapSpecialItem",
+     "m_setGoingQuestInfo"
+    ],
+    "only_exe": []
+   },
+   {
+    "struct": "KUnitInfo",
+    "source": [
+     "m_iOwnerUserUID",
+     "m_cAuthLevel",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_wstrIP",
+     "m_usPort",
+     "m_iED",
+     "m_ucLevel",
+     "m_iEXP",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_iRPoint",
+     "m_iAPoint",
+     "m_bIsWinBeforeMatch",
+     "m_cRank",
+     "m_fKFactor",
+     "m_bIsRedistributionUser",
+     "m_iPastSeasonWin",
+     "m_iSPoint",
+     "m_iCSPoint",
+     "m_iMaxCSPoint",
+     "m_wstrCSPointEndDate",
+     "m_nNowBaseLevelEXP",
+     "m_nNextBaseLevelEXP",
+     "m_nStraightVictories",
+     "m_kStat",
+     "m_kGameStat",
+     "m_kLastPos",
+     "m_vecBuffInfo",
+     "m_iWin",
+     "m_iLose",
+     "m_mapDungeonClear",
+     "m_mapTCClear",
+     "m_mapDungeonPlay",
+     "m_mapEquippedItem",
+     "m_UnitSkillData",
+     "m_bIsParty",
+     "m_iSpiritMax",
+     "m_iSpirit",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_iTitleID",
+     "m_kUserGuildInfo",
+     "m_wstrLastLoginTime",
+     "m_trWarpVipEndData",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount",
+     "m_ucOldYearMissionRewardedLevel",
+     "m_iNewYearMissionStepID",
+     "m_ucCheckPowerCount",
+     "m_iCheckPowerTime",
+     "m_bCheckPowerShowPopUp",
+     "m_ucCheckPowerScore"
+    ],
+    "exe": [
+     "m_iOwnerUserUID",
+     "m_cAuthLevel",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_wstrIP",
+     "m_usPort",
+     "m_iED",
+     "m_ucLevel",
+     "m_iEXP",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_iRPoint",
+     "m_iAPoint",
+     "m_bIsWinBeforeMatch",
+     "m_cRank",
+     "m_fKFactor",
+     "m_bIsRedistributionUser",
+     "m_iPastSeasonWin",
+     "m_iSPoint",
+     "m_iCSPoint",
+     "m_iMaxCSPoint",
+     "m_wstrCSPointEndDate",
+     "m_nNowBaseLevelEXP",
+     "m_nNextBaseLevelEXP",
+     "m_nStraightVictories",
+     "m_kStat",
+     "m_kGameStat",
+     "m_kLastPos",
+     "m_vecBuffInfo",
+     "m_iWin",
+     "m_iLose",
+     "m_mapDungeonClear",
+     "m_mapTCClear",
+     "m_mapDungeonPlay",
+     "m_mapEquippedItem",
+     "m_UnitSkillData",
+     "m_bIsParty",
+     "m_iSpiritMax",
+     "m_iSpirit",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_iTitleID",
+     "m_kUserGuildInfo",
+     "m_wstrLastLoginTime",
+     "m_trWarpVipEndData",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount"
+    ],
+    "only_source": [
+     "m_ucOldYearMissionRewardedLevel",
+     "m_iNewYearMissionStepID",
+     "m_ucCheckPowerCount",
+     "m_iCheckPowerTime",
+     "m_bCheckPowerShowPopUp",
+     "m_ucCheckPowerScore"
+    ],
+    "only_exe": []
+   },
+   {
+    "struct": "KUnitSkillData",
+    "source": [
+     "m_aEquippedSkill",
+     "m_aEquippedSkillSlotB",
+     "m_wstrSkillSlotBEndDate",
+     "m_cSkillSlotBExpirationState",
+     "m_vecPassiveSkill",
+     "m_vecGuildPassiveSkill",
+     "m_vecSkillNote",
+     "m_nActiveSkillPagesNumber",
+     "m_nTheNumberOfSkillPagesAvailable"
+    ],
+    "exe": [
+     "m_aEquippedSkill[4]",
+     "m_aEquippedSkillSlotB[4]",
+     "m_wstrSkillSlotBEndDate",
+     "m_cSkillSlotBExpirationState",
+     "m_vecPassiveSkill",
+     "m_vecGuildPassiveSkill",
+     "m_vecSkillNote",
+     "m_nActiveSkillPagesNumber",
+     "m_nTheNumberOfSkillPagesAvailable"
+    ],
+    "only_source": [
+     "m_aEquippedSkill",
+     "m_aEquippedSkillSlotB"
+    ],
+    "only_exe": [
+     "m_aEquippedSkill[4]",
+     "m_aEquippedSkillSlotB[4]"
+    ]
+   },
+   {
+    "struct": "KUserSkillPageData",
+    "source": [
+     "m_aEquippedSkill",
+     "m_aEquippedSkillSlotB",
+     "m_usSkillPoint",
+     "m_usCashSkillPoint",
+     "m_vecUserSkillData"
+    ],
+    "exe": [
+     "m_aEquippedSkill[4]",
+     "m_aEquippedSkillSlotB[4]",
+     "m_usSkillPoint",
+     "m_usCashSkillPoint",
+     "m_vecUserSkillData"
+    ],
+    "only_source": [
+     "m_aEquippedSkill",
+     "m_aEquippedSkillSlotB"
+    ],
+    "only_exe": [
+     "m_aEquippedSkill[4]",
+     "m_aEquippedSkillSlotB[4]"
+    ]
+   }
+  ],
+  "type_diff": [
+   {
+    "struct": "KApplyJoinGuildInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KAutoPartyUserInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KBattleFieldRoomInfo",
+    "diffs": [
+     [
+      "m_byteBossFieldState",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KBillOrderInfo",
+    "diffs": [
+     [
+      "m_byteType",
+      "byte",
+      "unsigned __int8"
+     ],
+     [
+      "m_byteProductKind",
+      "BYTE",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KBossFieldCreateInfo",
+    "diffs": [
+     [
+      "m_tFieldHoldingTime",
+      "__time64_t",
+      "__int64"
+     ],
+     [
+      "m_tPortalOpenTime",
+      "__time64_t",
+      "__int64"
+     ]
+    ]
+   },
+   {
+    "struct": "KBossFieldLog",
+    "diffs": [
+     [
+      "m_byteRemainUserCount",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KBossFieldUserLog",
+    "diffs": [
+     [
+      "m_byteLevel",
+      "byte",
+      "unsigned __int8"
+     ],
+     [
+      "m_byteClass",
+      "byte",
+      "unsigned __int8"
+     ],
+     [
+      "m_byteCompletionType",
+      "byte",
+      "unsigned __int8"
+     ],
+     [
+      "m_byteContributionRank",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KBuffBehaviorFactor",
+    "diffs": [
+     [
+      "m_uiType",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KBuffFinalizerFactor",
+    "diffs": [
+     [
+      "m_uiType",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KBuffIdentity",
+    "diffs": [
+     [
+      "m_uiUniqueNum",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KCashPruductInfo",
+    "diffs": [
+     [
+      "m_usProductPieces",
+      "u_short",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KChannelInfo",
+    "diffs": [
+     [
+      "m_usMasterPort",
+      "u_short",
+      "unsigned __int16"
+     ],
+     [
+      "m_usNCUDPPort",
+      "u_short",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KCommunityUserInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KConnectionUnitInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "u_char",
+      "unsigned __int8"
+     ],
+     [
+      "m_uiPVPRanking",
+      "UINT",
+      "unsigned int"
+     ],
+     [
+      "m_uiKillNum",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KDeletedItemInfo",
+    "diffs": [
+     [
+      "m_ucDeleteReason",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KDungeonRankingInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_ADMIN_GET_TOTAL_DANGEROUS_VALUE_ACK",
+    "diffs": [
+     [
+      "m_byteTotalDangerousValue",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_BILL_GET_PURCHASED_CASH_ITEM_REQ",
+    "diffs": [
+     [
+      "m_byteProductKind",
+      "BYTE",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_BUY_CASH_ITEM_AUTOMATIC_PAYMENT_ACK",
+    "diffs": [
+     [
+      "m_uiUserSN",
+      "UINT",
+      "unsigned int"
+     ],
+     [
+      "m_byDomainType",
+      "BYTE",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_CALL_MY_LOVER_JOIN_BATTLE_FIELD_NOT",
+    "diffs": [
+     [
+      "m_usUDPRelayPort",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_CHANGE_GUILD_MEMBER_GRADE_ACK",
+    "diffs": [
+     [
+      "m_ucMemberShipGrade",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_CHANGE_GUILD_MEMBER_GRADE_REQ",
+    "diffs": [
+     [
+      "m_ucMemberShipGrade",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_CHANGE_SKILL_INFO_IN_ROOM_NOT",
+    "diffs": [
+     [
+      "m_ucMemberShipGrade",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_CHAR_LEVEL_UP_NOT",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_CHAT_OPTION_INFO_NOT",
+    "diffs": [
+     [
+      "m_mapChatOptionSetInfo",
+      "std::map<byte,bool>",
+      "std::map<unsigned char,bool>"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_CHAT_OPTION_INFO_WRITE_REQ",
+    "diffs": [
+     [
+      "m_cIndex",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_COMMUNITY_USER_LIST_ACK",
+    "diffs": [
+     [
+      "m_uiTotalPage",
+      "UINT",
+      "unsigned int"
+     ],
+     [
+      "m_uiViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_COMMUNITY_USER_LIST_MONITORING_MODE_REQ",
+    "diffs": [
+     [
+      "m_uiViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_COMMUNITY_USER_LIST_REQ",
+    "diffs": [
+     [
+      "m_uiViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_COUPLE_PROPOSE_AGREE_NOT",
+    "diffs": [
+     [
+      "m_ucAcceptUnitLevel",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_DELETE_UNIT_ACK",
+    "diffs": [
+     [
+      "m_uiKNMSerialNum",
+      "u_int",
+      "unsigned int"
+     ],
+     [
+      "m_ucLevel",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_END_GAME_PVP_RESULT_DATA_NOT",
+    "diffs": [
+     [
+      "m_uiChannelID",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_APPLY_JOIN_GUILD_LIST_ACK",
+    "diffs": [
+     [
+      "m_uiTotalPage",
+      "u_int",
+      "unsigned int"
+     ],
+     [
+      "m_uiViewPage",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_APPLY_JOIN_GUILD_LIST_REQ",
+    "diffs": [
+     [
+      "m_uiViewPage",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_GUILD_AD_LIST_ACK",
+    "diffs": [
+     [
+      "m_uiTotalPage",
+      "u_int",
+      "unsigned int"
+     ],
+     [
+      "m_uiViewPage",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_GUILD_AD_LIST_REQ",
+    "diffs": [
+     [
+      "m_uiViewPage",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_GUILD_USER_LIST_ACK",
+    "diffs": [
+     [
+      "m_uiTotalPage",
+      "UINT",
+      "unsigned int"
+     ],
+     [
+      "m_uiViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_GUILD_USER_LIST_REQ",
+    "diffs": [
+     [
+      "m_uiViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_MY_MESSENGER_SN_ACK",
+    "diffs": [
+     [
+      "m_uiKNMSerialNum",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_PET_LIST_ACK",
+    "diffs": [
+     [
+      "m_nTotalPage",
+      "UINT",
+      "unsigned int"
+     ],
+     [
+      "m_nViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_PET_LIST_REQ",
+    "diffs": [
+     [
+      "m_nViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_PURCHASED_CASH_ITEM_REQ",
+    "diffs": [
+     [
+      "m_byteProductKind",
+      "BYTE",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_PURCHASED_PACKAGE_CASH_ITEM_REQ",
+    "diffs": [
+     [
+      "m_byteProductKind",
+      "BYTE",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_RANKING_INFO_ACK",
+    "diffs": [
+     [
+      "m_uiViewPage",
+      "UINT",
+      "unsigned int"
+     ],
+     [
+      "m_uiTotalPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_RANKING_INFO_REQ",
+    "diffs": [
+     [
+      "m_uiViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_RECOMMEND_USER_LIST_ACK",
+    "diffs": [
+     [
+      "m_uiTotalPage",
+      "u_int",
+      "unsigned int"
+     ],
+     [
+      "m_uiViewPage",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_RECOMMEND_USER_LIST_REQ",
+    "diffs": [
+     [
+      "m_uiViewPage",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_GET_RIDING_PET_LIST_REQ",
+    "diffs": [
+     [
+      "m_byteViewPage",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_INVITE_PARTY_ACK",
+    "diffs": [
+     [
+      "m_usUDPRelayPort",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_INVITE_PARTY_NOT",
+    "diffs": [
+     [
+      "m_usUDPRelayPort",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_JOIN_BATTLE_FIELD_ACK",
+    "diffs": [
+     [
+      "m_usUDPRelayPort",
+      "USHORT",
+      "unsigned __int16"
+     ],
+     [
+      "m_tRemainFieldHoldingTime",
+      "__time64_t",
+      "__int64"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_JOIN_PARTY_NOT",
+    "diffs": [
+     [
+      "m_usUDPRelayPort",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_JOIN_WEDDING_HALL_ACK",
+    "diffs": [
+     [
+      "m_usUDPRelayPort",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_KNM_REQUEST_NEW_FRIEND_INFO_ACK",
+    "diffs": [
+     [
+      "m_uiKNMSerialNum",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_MEGAPHONE_MESSAGE_NOT",
+    "diffs": [
+     [
+      "m_cMessageColor",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_NEW_USER_JOIN_REQ",
+    "diffs": [
+     [
+      "m_byteGuestUser",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_OPEN_PVP_ROOM_LIST_ACK",
+    "diffs": [
+     [
+      "m_iConnectChannelID",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_PC_BANG_AUTH_RESULT_NOT",
+    "diffs": [
+     [
+      "m_uiData",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_RECOMMEND_USER_RESULT_NOT",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_RELATIONSHIP_INFO_ACK",
+    "diffs": [
+     [
+      "m_ucMyLevel",
+      "u_char",
+      "unsigned __int8"
+     ],
+     [
+      "m_ucLevel",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_RELEASE_RIDING_PET_NOT",
+    "diffs": [
+     [
+      "m_usRindingPetID",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_ROOM_LIST_ACK",
+    "diffs": [
+     [
+      "m_nTotalPage",
+      "UINT",
+      "unsigned int"
+     ],
+     [
+      "m_nViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_ROOM_LIST_REQ",
+    "diffs": [
+     [
+      "m_nViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_SQUARE_LIST_ACK",
+    "diffs": [
+     [
+      "m_nTotalPage",
+      "UINT",
+      "unsigned int"
+     ],
+     [
+      "m_nViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_SQUARE_LIST_REQ",
+    "diffs": [
+     [
+      "m_nViewPage",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_SUMMON_RIDING_PET_NOT",
+    "diffs": [
+     [
+      "m_usRidingPetID",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_UPDATE_PARTY_USER_INFO_NOT",
+    "diffs": [
+     [
+      "m_cState",
+      "UCHAR",
+      "unsigned __int8"
+     ],
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_UPDATE_WORLD_BUFF_NOT",
+    "diffs": [
+     [
+      "m_usSuccessWorldBuff",
+      "u_short",
+      "unsigned __int16"
+     ],
+     [
+      "m_usWorldBuffDurationTime",
+      "u_short",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KEGS_VERIFY_ACCOUNT_ACK",
+    "diffs": [
+     [
+      "m_uiAge",
+      "UINT32",
+      "unsigned int"
+     ],
+     [
+      "m_uiNexonSN",
+      "UINT32",
+      "unsigned int"
+     ],
+     [
+      "m_uChannelCode",
+      "UINT8",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KELG_REGISTER_UNIT_NOT",
+    "diffs": [
+     [
+      "m_uiKNMSerialNum",
+      "u_int",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KFieldFrameInfo",
+    "diffs": [
+     [
+      "m_StateID",
+      "u_char",
+      "unsigned __int8"
+     ],
+     [
+      "m_FrameCount",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KFieldUserInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ],
+     [
+      "m_usRidingPetID",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KGuildAdInfo",
+    "diffs": [
+     [
+      "m_ucGuildLevel",
+      "u_char",
+      "unsigned __int8"
+     ],
+     [
+      "m_usCurNumMember",
+      "u_short",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KGuildInfo",
+    "diffs": [
+     [
+      "m_usMaxNumMember",
+      "u_short",
+      "unsigned __int16"
+     ],
+     [
+      "m_ucGuildLevel",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KGuildMemberInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ],
+     [
+      "m_ucMemberShipGrade",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KGuildMemberMessageInfo",
+    "diffs": [
+     [
+      "m_ucMemberShipGrade",
+      "u_char",
+      "unsigned __int8"
+     ],
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KGuildSkillData",
+    "diffs": [
+     [
+      "m_cSkillLevel",
+      "u_char",
+      "unsigned __int8"
+     ],
+     [
+      "m_cSkillCSPoint",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KHenirRankingInfo",
+    "diffs": [
+     [
+      "m_ulPlayTime",
+      "UINT",
+      "unsigned int"
+     ],
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KItemInfo",
+    "diffs": [
+     [
+      "m_byteExpandedSocketNum",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KLogData",
+    "diffs": [
+     [
+      "m_byteLogLevel",
+      "BYTE",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KMatchUserInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KNPCUnitReq",
+    "diffs": [
+     [
+      "m_usBossGaugeHPLines",
+      "u_short",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KNXBTOrderInfo",
+    "diffs": [
+     [
+      "m_byteProductKind",
+      "BYTE",
+      "unsigned __int8"
+     ],
+     [
+      "m_byteIsPresent",
+      "BYTE",
+      "unsigned __int8"
+     ],
+     [
+      "m_byteIsRead",
+      "BYTE",
+      "unsigned __int8"
+     ],
+     [
+      "m_byteSenderServerNo",
+      "BYTE",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KNexonAccountInfo",
+    "diffs": [
+     [
+      "m_uiAge",
+      "UINT32",
+      "unsigned int"
+     ],
+     [
+      "m_uiNexonSN",
+      "UINT32",
+      "unsigned int"
+     ],
+     [
+      "m_uiPwdHash",
+      "UINT32",
+      "unsigned int"
+     ],
+     [
+      "m_uiSsnHash",
+      "UINT32",
+      "unsigned int"
+     ],
+     [
+      "m_uiFlag0",
+      "UINT32",
+      "unsigned int"
+     ],
+     [
+      "m_uiFlag1",
+      "UINT32",
+      "unsigned int"
+     ],
+     [
+      "m_uMainAuthLevel",
+      "UINT8",
+      "unsigned __int8"
+     ],
+     [
+      "m_uSubAuthLevel",
+      "UINT8",
+      "unsigned __int8"
+     ],
+     [
+      "m_uSecureCode",
+      "UINT8",
+      "unsigned __int8"
+     ],
+     [
+      "m_uChannelCode",
+      "UINT8",
+      "unsigned __int8"
+     ],
+     [
+      "m_byteGuestUser",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KPVPChannelInfo",
+    "diffs": [
+     [
+      "m_iChannelID",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KPacketProcessingCountInfo",
+    "diffs": [
+     [
+      "m_usEventID",
+      "u_short",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KPacketProcessingLatencyInfo",
+    "diffs": [
+     [
+      "m_usEventID",
+      "u_short",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KPartyListUserInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ],
+     [
+      "m_cState",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KPartyUserInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ],
+     [
+      "m_cState",
+      "UCHAR",
+      "unsigned __int8"
+     ],
+     [
+      "m_usPort",
+      "USHORT",
+      "unsigned __int16"
+     ],
+     [
+      "m_usInternalPort",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KPostItemInfo",
+    "diffs": [
+     [
+      "m_byteExpandedSocketNum",
+      "byte",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KPropertyValue",
+    "diffs": [
+     [
+      "m_bytePropertyValue",
+      "BYTE",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KPvpMatchUserResultLog",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KPvpRankingInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KQuestUpdate",
+    "diffs": [
+     [
+      "m_vecClearData",
+      "std::vector<UCHAR>",
+      "std::vector<unsigned char>"
+     ]
+    ]
+   },
+   {
+    "struct": "KRecommendUserInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KRidingPetInfo",
+    "diffs": [
+     [
+      "m_usRindingPetID",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KServerGroupInfo",
+    "diffs": [
+     [
+      "m_usMasterPort",
+      "u_short",
+      "unsigned __int16"
+     ],
+     [
+      "m_usNCUDPPort",
+      "u_short",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KSkillData",
+    "diffs": [
+     [
+      "m_cSkillLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KSquareUserInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KStateChangeAck",
+    "diffs": [
+     [
+      "m_nMapID",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KStateChangeReq",
+    "diffs": [
+     [
+      "m_nMapID",
+      "UINT",
+      "unsigned int"
+     ]
+    ]
+   },
+   {
+    "struct": "KSubQuestInstance",
+    "diffs": [
+     [
+      "m_ucClearData",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KTCInfo",
+    "diffs": [
+     [
+      "m_usUDPRelayPort",
+      "USHORT",
+      "unsigned __int16"
+     ]
+    ]
+   },
+   {
+    "struct": "KTutorialUnitInfo",
+    "diffs": [
+     [
+      "m_ucLevel",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KUserConnectTimeEventInfo",
+    "diffs": [
+     [
+      "m_fBackUpTime",
+      "double",
+      "long double"
+     ]
+    ]
+   },
+   {
+    "struct": "KUserGuildInfo",
+    "diffs": [
+     [
+      "m_ucMemberShipGrade",
+      "u_char",
+      "unsigned __int8"
+     ]
+    ]
+   },
+   {
+    "struct": "KUserSkillData",
+    "diffs": [
+     [
+      "m_cSkillLevel",
+      "UCHAR",
+      "unsigned __int8"
+     ],
+     [
+      "m_cSkillCSPoint",
+      "UCHAR",
+      "unsigned __int8"
+     ]
+    ]
+   }
+  ],
+  "missing_in_exe": [
+   "KBuffFactor",
+   "KEGS_LEAVE_BATTLE_FIELD_NOT",
+   "KRoomInfo",
+   "KRoomSlotInfo",
+   "KStat"
+  ],
+  "base_diff": []
+ },
+ "serializer": {
+  "compared": 1967,
+  "match": 1902,
+  "tail_opaque": [
+   [
+    "KUnitInfo",
+    "GetFrom",
+    [
+     "m_ucOldYearMissionRewardedLevel",
+     "m_iNewYearMissionStepID",
+     "m_ucCheckPowerCount",
+     "m_iCheckPowerTime",
+     "m_bCheckPowerShowPopUp",
+     "m_ucCheckPowerScore"
+    ],
+    6
+   ]
+  ],
+  "mismatch": [
+   {
+    "struct": "KBattleFieldRoomInfo",
+    "kind": "GetFrom",
+    "source": [
+     "m_iBattleFieldID",
+     "m_RoomUID",
+     "m_MaxSlot",
+     "m_mapUnitUIDPartyUID",
+     "m_mapPartyList",
+     "m_byteBossFieldState"
+    ],
+    "exe": [
+     "m_iBattleFieldID",
+     "m_RoomUID",
+     "m_MaxSlot",
+     "m_mapUnitUIDPartyUID",
+     "m_byteBossFieldState"
+    ]
+   },
+   {
+    "struct": "KBuffFactor",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecBuffBehaviorFactors",
+     "m_vecBuffFinalizerFactors",
+     "m_BuffIdentity",
+     "m_fAccumulationMultiplier",
+     "m_ucAccumulationCountNow",
+     "m_iFactorID"
+    ],
+    "exe": [
+     "m_vecBuffFinalizerFactors",
+     "m_BuffIdentity",
+     "m_fAccumulationMultiplier",
+     "m_ucAccumulationCountNow",
+     "m_iFactorID"
+    ]
+   },
+   {
+    "struct": "KBuffFactor",
+    "kind": "PutInto",
+    "source": [
+     "m_vecBuffBehaviorFactors",
+     "m_vecBuffFinalizerFactors",
+     "m_BuffIdentity",
+     "m_fAccumulationMultiplier",
+     "m_ucAccumulationCountNow",
+     "m_iFactorID"
+    ],
+    "exe": [
+     "m_vecBuffBehaviorFactors",
+     "m_BuffIdentity",
+     "m_fAccumulationMultiplier",
+     "m_ucAccumulationCountNow",
+     "m_iFactorID"
+    ]
+   },
+   {
+    "struct": "KDBE_UPDATE_UNIT_INFO_REQ",
+    "kind": "PutInto",
+    "source": [
+     "m_bFinal",
+     "m_iEventID",
+     "m_iUnitUID",
+     "m_iEXP",
+     "m_iLevel",
+     "m_iED",
+     "m_iRealDataED",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_iRPoint",
+     "m_iAPoint",
+     "m_bIsWinBeforeMatch",
+     "m_cEmblemEnum",
+     "m_fKFactor",
+     "m_iWin",
+     "m_iLose",
+     "m_kLastPos",
+     "m_mapDungeonClear",
+     "m_mapTCClear",
+     "m_mapDungeonPlay",
+     "m_kItemQuantityUpdate",
+     "m_kItemEnduranceUpdate",
+     "m_kItemPositionUpdate",
+     "m_vecQuestData",
+     "m_vecMissionData",
+     "m_iInitTitleID",
+     "m_iEquippedTitleID",
+     "m_mapSkillSlotVector",
+     "m_wstrSkillSlotBEndDate",
+     "m_kDenyOptions",
+     "m_iSpirit",
+     "m_bIsSpiritUpdated",
+     "m_iNumResurrectionStone",
+     "m_iNumAutoPaymentResStone",
+     "m_mapWishList",
+     "m_vecHenirRanking",
+     "m_iGuildUID",
+     "m_iHonorPoint",
+     "m_vecUpdateEventTime",
+     "m_vecGiveUpQuestList",
+     "m_vecPet",
+     "m_mapCharGameCount",
+     "m_kHenirRewardCnt",
+     "m_kGamePlayStatus",
+     "m_vecRecordBuffInfo",
+     "m_vecRidingPetList",
+     "m_cUnitRelationshipType"
+    ],
+    "exe": [
+     "m_bFinal",
+     "m_iEventID",
+     "m_iUnitUID",
+     "m_iEXP",
+     "m_iLevel",
+     "m_iED",
+     "m_iRealDataED",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_iRPoint",
+     "m_iAPoint",
+     "m_bIsWinBeforeMatch",
+     "m_cEmblemEnum",
+     "m_fKFactor",
+     "m_iWin",
+     "m_iLose",
+     "m_kLastPos",
+     "m_mapDungeonClear",
+     "m_mapTCClear",
+     "m_mapDungeonPlay",
+     "m_kItemQuantityUpdate",
+     "m_kItemEnduranceUpdate",
+     "m_kItemPositionUpdate",
+     "m_iInitTitleID",
+     "m_iEquippedTitleID",
+     "m_mapSkillSlotVector",
+     "m_wstrSkillSlotBEndDate",
+     "m_kDenyOptions",
+     "m_iSpirit",
+     "m_bIsSpiritUpdated",
+     "m_iNumResurrectionStone",
+     "m_iNumAutoPaymentResStone",
+     "m_mapWishList",
+     "m_vecHenirRanking",
+     "m_iGuildUID",
+     "m_iHonorPoint",
+     "m_vecUpdateEventTime",
+     "m_vecGiveUpQuestList",
+     "m_vecPet",
+     "m_mapCharGameCount",
+     "m_kHenirRewardCnt",
+     "m_kGamePlayStatus",
+     "m_vecRidingPetList",
+     "m_cUnitRelationshipType",
+     "m_vecRecordBuffInfo",
+     "m_vecQuestData"
+    ]
+   },
+   {
+    "struct": "KECH_GET_CHANNEL_LIST_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_iServerGroupID",
+     "m_mapChannelList",
+     "m_mapChannelBonusList"
+    ],
+    "exe": [
+     "m_iServerGroupID",
+     "m_mapChannelBonusList"
+    ]
+   },
+   {
+    "struct": "KEGS_ADMIN_HERO_PVP_USER_ADD_REQ",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecUserList"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KEGS_ADMIN_HERO_PVP_USER_CONNECTION_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecUserList"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KEGS_ADMIN_HERO_PVP_USER_LIST_ACK",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecUserList"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KEGS_BILL_INVENTORY_INQUIRY_ACK",
+    "kind": "PutInto",
+    "source": [
+     "m_iOK",
+     "m_vecOrderInfo",
+     "m_vecPackageInfo",
+     "m_vecSubPackageTrans",
+     "m_vecSubPackageInfo"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_vecSubPackageTrans",
+     "m_vecSubPackageInfo",
+     "m_vecOrderInfo"
+    ]
+   },
+   {
+    "struct": "KEGS_CHANGE_USER_LIST_IN_SECTOR_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecNewUserList",
+     "m_vecDelUserList"
+    ],
+    "exe": [
+     "m_vecDelUserList"
+    ]
+   },
+   {
+    "struct": "KEGS_CHARACTER_LIST_ACK",
+    "kind": "GetFrom",
+    "source": [
+     "m_iOK",
+     "m_mapServerGroupUnitSlot",
+     "m_mapServerGroupUnitInfo",
+     "m_strUserID"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_mapServerGroupUnitSlot",
+     "m_strUserID"
+    ]
+   },
+   {
+    "struct": "KEGS_CHECK_EXIST_MONSTER_UID_REQ",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecNpcUID"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KEGS_CREATE_ATTRIB_NPC_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecAttribNPCUnit"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KEGS_DROP_ITEM_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_DropItemDataList",
+     "m_CreatePos"
+    ],
+    "exe": [
+     "m_CreatePos"
+    ]
+   },
+   {
+    "struct": "KEGS_DUNGEON_STAGE_LOAD_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_iStageID",
+     "m_iNumMember",
+     "m_mapNPCData",
+     "m_mapAttribNpcInfo",
+     "m_fItemDropEventProbRate",
+     "m_bWithPlayPcBangEvent"
+    ],
+    "exe": [
+     "m_iStageID",
+     "m_iNumMember",
+     "m_mapAttribNpcInfo",
+     "m_fItemDropEventProbRate",
+     "m_bWithPlayPcBangEvent"
+    ]
+   },
+   {
+    "struct": "KEGS_END_GAME_DUNGEON_RESULT_DATA_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_nSec",
+     "m_bIsWin",
+     "m_iDungeonID",
+     "m_cDifficulty",
+     "m_cDungeonMode",
+     "m_vecDungeonUnitInfo",
+     "m_mapOngoingQuest",
+     "m_bIsHenirDungeon",
+     "m_iDungeonEventPoint",
+     "m_iHenirEventPoint",
+     "m_mapHaveExpInDungeon",
+     "m_bIsClearDefenceDungeon",
+     "m_iProtectedSmallCrystal",
+     "m_bComeBackUserInParty",
+     "m_mapSuitableLevelInfo",
+     "m_bSpecChar1",
+     "m_bSpecChar2"
+    ],
+    "exe": [
+     "m_nSec",
+     "m_bIsWin",
+     "m_iDungeonID",
+     "m_cDifficulty",
+     "m_cDungeonMode",
+     "m_bIsHenirDungeon",
+     "m_iDungeonEventPoint",
+     "m_iHenirEventPoint",
+     "m_mapHaveExpInDungeon",
+     "m_bIsClearDefenceDungeon",
+     "m_iProtectedSmallCrystal",
+     "m_bComeBackUserInParty",
+     "m_mapSuitableLevelInfo",
+     "m_bSpecChar1",
+     "m_bSpecChar2"
+    ]
+   },
+   {
+    "struct": "KEGS_EVENT_QUEST_CHECK_FOR_ADMIN_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecWarningQuestID"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KEGS_EXPIRE_CASH_SKILL_POINT_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_iUnitUID",
+     "m_vecRetrievedSPoint",
+     "m_vecMapHaveSKill"
+    ],
+    "exe": [
+     "m_iUnitUID",
+     "m_vecRetrievedSPoint"
+    ]
+   },
+   {
+    "struct": "KEGS_EXPIRE_CASH_SKILL_POINT_NOT",
+    "kind": "PutInto",
+    "source": [
+     "m_iUnitUID",
+     "m_vecRetrievedSPoint",
+     "m_vecMapHaveSKill"
+    ],
+    "exe": [
+     "m_iUnitUID",
+     "m_vecRetrievedSPoint"
+    ]
+   },
+   {
+    "struct": "KEGS_GATHER_GIVE_UP_QUEST_REQ",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecGatherQuestID"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KEGS_GET_PURCHASED_PACKAGE_CASH_ITEM_REQ",
+    "kind": "PutInto",
+    "source": [
+     "m_ulOrderNo",
+     "m_ulPackageProductNo",
+     "m_wstrPackageProductID",
+     "m_byteProductKind",
+     "m_vecPickUpPackageInfo",
+     "m_mapSocketForCash",
+     "m_mapSocketGroupIDForCash",
+     "m_iProductID"
+    ],
+    "exe": [
+     "m_ulOrderNo",
+     "m_ulPackageProductNo",
+     "m_wstrPackageProductID",
+     "m_byteProductKind",
+     "m_mapSocketForCash",
+     "m_mapSocketGroupIDForCash",
+     "m_iProductID",
+     "m_vecPickUpPackageInfo"
+    ]
+   },
+   {
+    "struct": "KEGS_GET_SKILL_REQ",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecNowLearnSkill",
+     "m_iActiveSkillPageNumber",
+     "m_mapSkillList"
+    ],
+    "exe": [
+     "m_iActiveSkillPageNumber",
+     "m_mapSkillList"
+    ]
+   },
+   {
+    "struct": "KEGS_MATCH_MAKING_SUCCESS_REPLY_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_bGameStartAgree",
+     "m_bPvpPowerMode",
+     "m_bPvpItemMode",
+     "m_setSelectedPvpMap"
+    ],
+    "exe": [
+     "m_bGameStartAgree",
+     "m_bPvpPowerMode",
+     "m_bPvpItemMode"
+    ]
+   },
+   {
+    "struct": "KEGS_MODIFY_WISH_LIST_REQ",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecWishListItemID",
+     "m_bIsDelete"
+    ],
+    "exe": [
+     "m_bIsDelete"
+    ]
+   },
+   {
+    "struct": "KEGS_NPC_UNIT_CREATE_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecNPCUnitAck",
+     "m_mapAttribNpcInfo",
+     "m_iBattleFieldID"
+    ],
+    "exe": [
+     "m_mapAttribNpcInfo",
+     "m_iBattleFieldID"
+    ]
+   },
+   {
+    "struct": "KEGS_NPC_UNIT_DIE_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_nDieNPCUID",
+     "m_iNPCID",
+     "m_cAttUnitType",
+     "m_uiAttUnit",
+     "m_EXPList"
+    ],
+    "exe": [
+     "m_nDieNPCUID",
+     "m_iNPCID",
+     "m_cAttUnitType",
+     "m_uiAttUnit"
+    ]
+   },
+   {
+    "struct": "KEGS_OPEN_PVP_ROOM_LIST_ACK",
+    "kind": "GetFrom",
+    "source": [
+     "m_iOK",
+     "m_iConnectChannelID",
+     "m_vecChannel"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_iConnectChannelID"
+    ]
+   },
+   {
+    "struct": "KEGS_PURCHASED_CASH_ITEM_LIST_ACK",
+    "kind": "PutInto",
+    "source": [
+     "m_iOK",
+     "m_vecOrderInfo",
+     "m_vecPackageInfo"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_vecPackageInfo",
+     "m_vecOrderInfo"
+    ]
+   },
+   {
+    "struct": "KEGS_REQUEST_GET_AUTO_PARTY_BONUS_INFO_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_iVillageMapID",
+     "m_vecDungeonList"
+    ],
+    "exe": [
+     "m_iVillageMapID"
+    ]
+   },
+   {
+    "struct": "KEGS_SELECT_UNIT_1_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_iOK",
+     "m_kUnitInfo",
+     "m_wstrUnitCreateDate",
+     "m_iRealDataED",
+     "m_wstrUnitLastLoginDate",
+     "m_mapInventorySlotSize",
+     "m_mapItem",
+     "m_iNumResurrectionStone",
+     "m_iNumAutoPaymentResStone",
+     "m_wstrAutoPayResStoneLastDate",
+     "m_vecUserSkillPageData",
+     "m_vecSkillUnsealed",
+     "m_cSkillNoteMaxPageNum",
+     "m_mapSkillNote",
+     "m_bIsNewUnitTradeBlock",
+     "m_iNewUnitTradeBlockDay",
+     "m_iNewUnitTradeBlockUnitClass",
+     "m_kRelationshipInfo"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_kUnitInfo",
+     "m_wstrUnitCreateDate",
+     "m_wstrUnitLastLoginDate",
+     "m_iNumResurrectionStone",
+     "m_wstrAutoPayResStoneLastDate",
+     "m_vecSkillUnsealed",
+     "m_mapSkillNote",
+     "m_iNewUnitTradeBlockUnitClass",
+     "m_kRelationshipInfo"
+    ]
+   },
+   {
+    "struct": "KEGS_SELECT_UNIT_1_NOT",
+    "kind": "PutInto",
+    "source": [
+     "m_iOK",
+     "m_kUnitInfo",
+     "m_wstrUnitCreateDate",
+     "m_iRealDataED",
+     "m_wstrUnitLastLoginDate",
+     "m_mapInventorySlotSize",
+     "m_mapItem",
+     "m_iNumResurrectionStone",
+     "m_iNumAutoPaymentResStone",
+     "m_wstrAutoPayResStoneLastDate",
+     "m_vecUserSkillPageData",
+     "m_vecSkillUnsealed",
+     "m_cSkillNoteMaxPageNum",
+     "m_mapSkillNote",
+     "m_bIsNewUnitTradeBlock",
+     "m_iNewUnitTradeBlockDay",
+     "m_iNewUnitTradeBlockUnitClass",
+     "m_kRelationshipInfo"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_kUnitInfo",
+     "m_wstrUnitCreateDate",
+     "m_wstrUnitLastLoginDate",
+     "m_iNumResurrectionStone",
+     "m_wstrAutoPayResStoneLastDate",
+     "m_vecSkillUnsealed",
+     "m_mapSkillNote",
+     "m_iNewUnitTradeBlockUnitClass",
+     "m_kRelationshipInfo"
+    ]
+   },
+   {
+    "struct": "KEGS_SELECT_UNIT_3_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_iOK",
+     "m_vecMission",
+     "m_vecTitle",
+     "m_iSummonedPetUID",
+     "m_vecPetList",
+     "m_vecCanEvolutionPetList",
+     "m_vecNeverSummonPetList",
+     "m_mapPetItem"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_vecMission",
+     "m_vecTitle",
+     "m_iSummonedPetUID",
+     "m_vecPetList",
+     "m_vecCanEvolutionPetList",
+     "m_vecNeverSummonPetList"
+    ]
+   },
+   {
+    "struct": "KEGS_SELECT_UNIT_3_NOT",
+    "kind": "PutInto",
+    "source": [
+     "m_iOK",
+     "m_vecMission",
+     "m_vecTitle",
+     "m_iSummonedPetUID",
+     "m_vecPetList",
+     "m_vecCanEvolutionPetList",
+     "m_vecNeverSummonPetList",
+     "m_mapPetItem"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_vecMission",
+     "m_iSummonedPetUID",
+     "m_vecPetList",
+     "m_vecCanEvolutionPetList",
+     "m_vecNeverSummonPetList",
+     "m_mapPetItem",
+     "m_vecTitle"
+    ]
+   },
+   {
+    "struct": "KEGS_SELECT_UNIT_4_NOT",
+    "kind": "PutInto",
+    "source": [
+     "m_iOK",
+     "m_vecChatBlackList",
+     "m_kDenyOptions",
+     "m_bIsRecommend",
+     "m_iRecommendUnitUID",
+     "m_vecTutorialDBUnitInfo",
+     "m_vecConnectTimeEvent",
+     "m_vecCumulativeTimeEvent",
+     "m_vecHenirRanking",
+     "m_kMessengerInfo",
+     "m_kGamePlayStatus"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_kDenyOptions",
+     "m_bIsRecommend",
+     "m_iRecommendUnitUID",
+     "m_vecCumulativeTimeEvent",
+     "m_vecHenirRanking",
+     "m_kMessengerInfo",
+     "m_kGamePlayStatus",
+     "m_vecChatBlackList"
+    ]
+   },
+   {
+    "struct": "KEGS_SELECT_UNIT_INVENTORY_INFO_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_iSlotCategory",
+     "m_mapItem"
+    ],
+    "exe": [
+     "m_iSlotCategory"
+    ]
+   },
+   {
+    "struct": "KEGS_TRADE_USER_INFO_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecTradeUserInfo"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KEGS_UPDATE_ITEM_POSITION_NOT",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecShareItemResult"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KEGS_WEDDING_ITEM_INFO_ACK",
+    "kind": "GetFrom",
+    "source": [
+     "m_iOK",
+     "m_mapWeddingItemInfo",
+     "m_vecUpdatedInventorySlot"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_vecUpdatedInventorySlot"
+    ]
+   },
+   {
+    "struct": "KERM_OPEN_ROOM_REQ",
+    "kind": "GetFrom",
+    "source": [
+     "m_bQuickJoin",
+     "m_kRoomInfo",
+     "m_kRoomUserInfo",
+     "m_vecStudentUnitUID",
+     "m_wstrChannelIP",
+     "m_iCurEXP",
+     "m_iCurED"
+    ],
+    "exe": [
+     "m_bQuickJoin",
+     "m_kRoomInfo",
+     "m_kRoomUserInfo",
+     "m_wstrChannelIP"
+    ]
+   },
+   {
+    "struct": "KERM_OPEN_ROOM_REQ",
+    "kind": "PutInto",
+    "source": [
+     "m_bQuickJoin",
+     "m_kRoomInfo",
+     "m_kRoomUserInfo",
+     "m_vecStudentUnitUID",
+     "m_wstrChannelIP",
+     "m_iCurEXP",
+     "m_iCurED"
+    ],
+    "exe": [
+     "m_bQuickJoin",
+     "m_kRoomInfo",
+     "m_kRoomUserInfo",
+     "m_wstrChannelIP"
+    ]
+   },
+   {
+    "struct": "KE_TOOL_GET_CCU_INFO_ACK",
+    "kind": "GetFrom",
+    "source": [
+     "m_iOK",
+     "m_cCCUType",
+     "m_iServerUID",
+     "m_wstrDate",
+     "m_vecCCUInfo"
+    ],
+    "exe": [
+     "m_iOK",
+     "m_cCCUType",
+     "m_iServerUID",
+     "m_wstrDate"
+    ]
+   },
+   {
+    "struct": "KFieldUserInfo",
+    "kind": "PutInto",
+    "source": [
+     "m_iUnitUID",
+     "m_wstrNickName",
+     "m_cUnitClass",
+     "m_ucLevel",
+     "m_cRank",
+     "m_vecEquippedItem",
+     "m_iTitleID",
+     "m_vPos",
+     "m_iPartyUID",
+     "m_wstrGuildName",
+     "m_vecPet",
+     "m_iED",
+     "m_bInvisible",
+     "m_iRidingPetUID",
+     "m_usRidingPetID",
+     "m_iLoverUnitUID",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount"
+    ],
+    "exe": [
+     "m_iUnitUID",
+     "m_wstrNickName",
+     "m_cUnitClass",
+     "m_ucLevel",
+     "m_cRank",
+     "m_vecEquippedItem",
+     "m_iTitleID",
+     "m_vPos",
+     "m_iPartyUID",
+     "m_wstrGuildName",
+     "m_iED",
+     "m_bInvisible",
+     "m_iRidingPetUID",
+     "m_usRidingPetID",
+     "m_iLoverUnitUID",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount",
+     "m_vecPet"
+    ]
+   },
+   {
+    "struct": "KGamePlayStatusContainer",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecGamePlayStatus"
+    ],
+    "exe": []
+   },
+   {
+    "struct": "KGlobalCashInfo",
+    "kind": "GetFrom",
+    "source": [
+     "m_ulCash[0]",
+     "m_ulCash[1]",
+     "m_ulCash[2]",
+     "m_ulCash[3]"
+    ],
+    "exe": [
+     "m_ulCash"
+    ]
+   },
+   {
+    "struct": "KGlobalCashInfo",
+    "kind": "PutInto",
+    "source": [
+     "m_ulCash[0]",
+     "m_ulCash[1]",
+     "m_ulCash[2]",
+     "m_ulCash[3]"
+    ],
+    "exe": [
+     "m_ulCash"
+    ]
+   },
+   {
+    "struct": "KGuildSkillInfo",
+    "kind": "PutInto",
+    "source": [
+     "m_vecGuildSkill",
+     "m_iGuildSPoint",
+     "m_iGuildCSPoint",
+     "m_iMaxGuildCSPoint",
+     "m_wstrGuildCSPointEndDate"
+    ],
+    "exe": [
+     "m_iGuildSPoint",
+     "m_iGuildCSPoint",
+     "m_iMaxGuildCSPoint",
+     "m_wstrGuildCSPointEndDate"
+    ]
+   },
+   {
+    "struct": "KMessengerInfo",
+    "kind": "PutInto",
+    "source": [
+     "m_mapFriendInfo",
+     "m_mapGroup",
+     "m_vecFriendMessageInfo"
+    ],
+    "exe": [
+     "m_mapFriendInfo",
+     "m_vecFriendMessageInfo"
+    ]
+   },
+   {
+    "struct": "KMissionInstance",
+    "kind": "GetFrom",
+    "source": [
+     "m_iID",
+     "m_vecSubMissionInstance"
+    ],
+    "exe": [
+     "m_iID"
+    ]
+   },
+   {
+    "struct": "KPartyRoomUserInfo",
+    "kind": "GetFrom",
+    "source": [
+     "m_kRoomUserInfo",
+     "m_vecStudentUnitUID",
+     "m_kOldPartyInfo",
+     "m_bAutoPartyBonus",
+     "m_wstrChannelIP",
+     "m_iCurEXP",
+     "m_iCurED",
+     "m_iAutoPartyWaitTime"
+    ],
+    "exe": [
+     "m_kRoomUserInfo",
+     "m_kOldPartyInfo",
+     "m_wstrChannelIP"
+    ]
+   },
+   {
+    "struct": "KPartyRoomUserInfo",
+    "kind": "PutInto",
+    "source": [
+     "m_kRoomUserInfo",
+     "m_vecStudentUnitUID",
+     "m_kOldPartyInfo",
+     "m_bAutoPartyBonus",
+     "m_wstrChannelIP",
+     "m_iCurEXP",
+     "m_iCurED",
+     "m_iAutoPartyWaitTime"
+    ],
+    "exe": [
+     "m_kRoomUserInfo",
+     "m_kOldPartyInfo",
+     "m_wstrChannelIP"
+    ]
+   },
+   {
+    "struct": "KPropertyValue",
+    "kind": "GetFrom",
+    "source": [
+     "m_bytePropertyValue",
+     "m_uintPropertyValue",
+     "m_ulongPropertyValue",
+     "m_wstrPropertyValue",
+     "m_vecPropertyValue"
+    ],
+    "exe": [
+     "m_bytePropertyValue",
+     "m_uintPropertyValue",
+     "m_ulongPropertyValue",
+     "m_wstrPropertyValue"
+    ]
+   },
+   {
+    "struct": "KQuestInstance",
+    "kind": "GetFrom",
+    "source": [
+     "m_iID",
+     "m_OwnorUnitUID",
+     "m_vecSubQuestInstance"
+    ],
+    "exe": [
+     "m_iID",
+     "m_OwnorUnitUID"
+    ]
+   },
+   {
+    "struct": "KQuestUpdate",
+    "kind": "GetFrom",
+    "source": [
+     "m_iQuestID",
+     "m_vecClearData"
+    ],
+    "exe": [
+     "m_iQuestID"
+    ]
+   },
+   {
+    "struct": "KRankingTitleReward",
+    "kind": "GetFrom",
+    "source": [
+     "m_iUnitUID",
+     "m_vecReward"
+    ],
+    "exe": [
+     "m_iUnitUID"
+    ]
+   },
+   {
+    "struct": "KRoomUserInfo",
+    "kind": "GetFrom",
+    "source": [
+     "m_iGSUID",
+     "m_iOwnerUserUID",
+     "m_sServerGroupID",
+     "m_cAuthLevel",
+     "m_bMale",
+     "m_ucAge",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_iNumResurrectionStone",
+     "m_wstrIP",
+     "m_usPort",
+     "m_wstrInternalIP",
+     "m_usInternalPort",
+     "m_iPartyUID",
+     "m_vecGamePlayStatus",
+     "m_vecBuffInfo",
+     "m_ucLevel",
+     "m_kGameStat",
+     "m_mapEquippedItem",
+     "m_mapSpecialItem",
+     "m_UnitSkillData",
+     "m_bIsPvpNpc",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_bIsWinBeforeMatch",
+     "m_cRank",
+     "m_cRankForServer",
+     "m_fKFactor",
+     "m_bIsRedistributionUser",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_bIsObserver",
+     "m_mapBonusRate",
+     "m_bIsRingofpvprebirth",
+     "m_bIsGuestUser",
+     "m_mapOngoingQuest",
+     "m_iTitleID",
+     "m_wstrGuildName",
+     "m_iGuildUID",
+     "m_ucMemberShipGrade",
+     "m_vecPet",
+     "m_setQuestInfo",
+     "m_bUseItem",
+     "m_setGoingQuestInfo",
+     "m_bComeBackUser",
+     "m_bHenirReward",
+     "m_setUseSkillBuffInPlay",
+     "m_bEnterCashShop",
+     "m_iRidingPetUID",
+     "m_usRidingPetID",
+     "m_cWeddingStatus",
+     "m_iLoverUnitUID",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount"
+    ],
+    "exe": [
+     "m_iGSUID",
+     "m_iOwnerUserUID",
+     "m_sServerGroupID",
+     "m_cAuthLevel",
+     "m_bMale",
+     "m_ucAge",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_iNumResurrectionStone",
+     "m_wstrIP",
+     "m_usPort",
+     "m_wstrInternalIP",
+     "m_usInternalPort",
+     "m_iPartyUID",
+     "m_vecGamePlayStatus",
+     "m_vecBuffInfo",
+     "m_ucLevel",
+     "m_kGameStat",
+     "m_mapEquippedItem",
+     "m_UnitSkillData",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_bIsWinBeforeMatch",
+     "m_fKFactor",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_mapBonusRate",
+     "m_bIsRingofpvprebirth",
+     "m_mapOngoingQuest",
+     "m_iTitleID",
+     "m_wstrGuildName",
+     "m_vecPet",
+     "m_bUseItem",
+     "m_setUseSkillBuffInPlay",
+     "m_iRidingPetUID",
+     "m_iLoverUnitUID",
+     "m_iExchangeCount"
+    ]
+   },
+   {
+    "struct": "KRoomUserInfo",
+    "kind": "PutInto",
+    "source": [
+     "m_iGSUID",
+     "m_iOwnerUserUID",
+     "m_sServerGroupID",
+     "m_cAuthLevel",
+     "m_bMale",
+     "m_ucAge",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_iNumResurrectionStone",
+     "m_wstrIP",
+     "m_usPort",
+     "m_wstrInternalIP",
+     "m_usInternalPort",
+     "m_iPartyUID",
+     "m_vecGamePlayStatus",
+     "m_vecBuffInfo",
+     "m_ucLevel",
+     "m_kGameStat",
+     "m_mapEquippedItem",
+     "m_mapSpecialItem",
+     "m_UnitSkillData",
+     "m_bIsPvpNpc",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_bIsWinBeforeMatch",
+     "m_cRank",
+     "m_cRankForServer",
+     "m_fKFactor",
+     "m_bIsRedistributionUser",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_bIsObserver",
+     "m_mapBonusRate",
+     "m_bIsRingofpvprebirth",
+     "m_bIsGuestUser",
+     "m_mapOngoingQuest",
+     "m_iTitleID",
+     "m_wstrGuildName",
+     "m_iGuildUID",
+     "m_ucMemberShipGrade",
+     "m_vecPet",
+     "m_setQuestInfo",
+     "m_bUseItem",
+     "m_setGoingQuestInfo",
+     "m_bComeBackUser",
+     "m_bHenirReward",
+     "m_setUseSkillBuffInPlay",
+     "m_bEnterCashShop",
+     "m_iRidingPetUID",
+     "m_usRidingPetID",
+     "m_cWeddingStatus",
+     "m_iLoverUnitUID",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount"
+    ],
+    "exe": [
+     "m_iGSUID",
+     "m_iOwnerUserUID",
+     "m_sServerGroupID",
+     "m_cAuthLevel",
+     "m_bMale",
+     "m_ucAge",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_iNumResurrectionStone",
+     "m_wstrIP",
+     "m_usPort",
+     "m_wstrInternalIP",
+     "m_usInternalPort",
+     "m_iPartyUID",
+     "m_vecGamePlayStatus",
+     "m_vecBuffInfo",
+     "m_ucLevel",
+     "m_kGameStat",
+     "m_mapEquippedItem",
+     "m_UnitSkillData",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_bIsWinBeforeMatch",
+     "m_fKFactor",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_mapBonusRate",
+     "m_mapOngoingQuest",
+     "m_iTitleID",
+     "m_wstrGuildName",
+     "m_vecPet",
+     "m_bUseItem",
+     "m_setUseSkillBuffInPlay",
+     "m_iRidingPetUID",
+     "m_iLoverUnitUID",
+     "m_iExchangeCount"
+    ]
+   },
+   {
+    "struct": "KStatisticsKey",
+    "kind": "GetFrom",
+    "source": [
+     "m_vecIntKey",
+     "m_vecStringKey"
+    ],
+    "exe": [
+     "m_vecStringKey"
+    ]
+   },
+   {
+    "struct": "KUnitBuffInfo",
+    "kind": "GetFrom",
+    "source": [
+     "m_iInsertTime",
+     "m_mapBuffInfo"
+    ],
+    "exe": [
+     "m_iInsertTime"
+    ]
+   },
+   {
+    "struct": "KUnitInfo",
+    "kind": "PutInto",
+    "source": [
+     "m_iOwnerUserUID",
+     "m_cAuthLevel",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_wstrIP",
+     "m_usPort",
+     "m_iED",
+     "m_ucLevel",
+     "m_iEXP",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_iRPoint",
+     "m_iAPoint",
+     "m_bIsWinBeforeMatch",
+     "m_cRank",
+     "m_fKFactor",
+     "m_bIsRedistributionUser",
+     "m_iPastSeasonWin",
+     "m_iSPoint",
+     "m_iCSPoint",
+     "m_iMaxCSPoint",
+     "m_wstrCSPointEndDate",
+     "m_nNowBaseLevelEXP",
+     "m_nNextBaseLevelEXP",
+     "m_nStraightVictories",
+     "m_kStat",
+     "m_kGameStat",
+     "m_kLastPos",
+     "m_vecBuffInfo",
+     "m_iWin",
+     "m_iLose",
+     "m_mapDungeonClear",
+     "m_mapTCClear",
+     "m_mapDungeonPlay",
+     "m_mapEquippedItem",
+     "m_UnitSkillData",
+     "m_bIsParty",
+     "m_iSpiritMax",
+     "m_iSpirit",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_iTitleID",
+     "m_kUserGuildInfo",
+     "m_wstrLastLoginTime",
+     "m_trWarpVipEndData",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount",
+     "m_ucOldYearMissionRewardedLevel",
+     "m_iNewYearMissionStepID",
+     "m_ucCheckPowerCount",
+     "m_iCheckPowerTime",
+     "m_bCheckPowerShowPopUp",
+     "m_ucCheckPowerScore"
+    ],
+    "exe": [
+     "m_iOwnerUserUID",
+     "m_cAuthLevel",
+     "m_nUnitUID",
+     "m_uiKNMSerialNum",
+     "m_cUnitClass",
+     "m_wstrNickName",
+     "m_wstrIP",
+     "m_usPort",
+     "m_iED",
+     "m_ucLevel",
+     "m_iEXP",
+     "m_iOfficialMatchCnt",
+     "m_iRating",
+     "m_iMaxRating",
+     "m_iRPoint",
+     "m_iAPoint",
+     "m_bIsWinBeforeMatch",
+     "m_cRank",
+     "m_fKFactor",
+     "m_bIsRedistributionUser",
+     "m_iPastSeasonWin",
+     "m_iSPoint",
+     "m_iCSPoint",
+     "m_iMaxCSPoint",
+     "m_wstrCSPointEndDate",
+     "m_nNowBaseLevelEXP",
+     "m_nNextBaseLevelEXP",
+     "m_nStraightVictories",
+     "m_kStat",
+     "m_kGameStat",
+     "m_kLastPos",
+     "m_vecBuffInfo",
+     "m_iWin",
+     "m_iLose",
+     "m_mapDungeonClear",
+     "m_mapTCClear",
+     "m_mapDungeonPlay",
+     "m_mapEquippedItem",
+     "m_UnitSkillData",
+     "m_bIsParty",
+     "m_iSpiritMax",
+     "m_iSpirit",
+     "m_bIsGameBang",
+     "m_iPcBangType",
+     "m_iTitleID",
+     "m_kUserGuildInfo",
+     "m_wstrLastLoginTime",
+     "m_trWarpVipEndData",
+     "m_iEventQuestClearCount",
+     "m_iExchangeCount"
+    ]
+   },
+   {
+    "struct": "KUnitSkillData",
+    "kind": "GetFrom",
+    "source": [
+     "m_aEquippedSkill[0]",
+     "m_aEquippedSkill[1]",
+     "m_aEquippedSkill[2]",
+     "m_aEquippedSkill[3]",
+     "m_aEquippedSkillSlotB[0]",
+     "m_aEquippedSkillSlotB[1]",
+     "m_aEquippedSkillSlotB[2]",
+     "m_aEquippedSkillSlotB[3]",
+     "m_wstrSkillSlotBEndDate",
+     "m_cSkillSlotBExpirationState",
+     "m_vecPassiveSkill",
+     "m_vecGuildPassiveSkill",
+     "m_vecSkillNote",
+     "m_nActiveSkillPagesNumber",
+     "m_nTheNumberOfSkillPagesAvailable"
+    ],
+    "exe": [
+     "m_aEquippedSkill",
+     "m_aEquippedSkillSlotB",
+     "m_wstrSkillSlotBEndDate",
+     "m_cSkillSlotBExpirationState",
+     "m_vecPassiveSkill",
+     "m_vecGuildPassiveSkill",
+     "m_vecSkillNote",
+     "m_nActiveSkillPagesNumber",
+     "m_nTheNumberOfSkillPagesAvailable"
+    ]
+   },
+   {
+    "struct": "KUnitSkillData",
+    "kind": "PutInto",
+    "source": [
+     "m_aEquippedSkill[0]",
+     "m_aEquippedSkill[1]",
+     "m_aEquippedSkill[2]",
+     "m_aEquippedSkill[3]",
+     "m_aEquippedSkillSlotB[0]",
+     "m_aEquippedSkillSlotB[1]",
+     "m_aEquippedSkillSlotB[2]",
+     "m_aEquippedSkillSlotB[3]",
+     "m_wstrSkillSlotBEndDate",
+     "m_cSkillSlotBExpirationState",
+     "m_vecPassiveSkill",
+     "m_vecGuildPassiveSkill",
+     "m_vecSkillNote",
+     "m_nActiveSkillPagesNumber",
+     "m_nTheNumberOfSkillPagesAvailable"
+    ],
+    "exe": [
+     "m_aEquippedSkill",
+     "m_aEquippedSkillSlotB",
+     "m_wstrSkillSlotBEndDate",
+     "m_cSkillSlotBExpirationState",
+     "m_vecPassiveSkill",
+     "m_vecGuildPassiveSkill",
+     "m_vecSkillNote",
+     "m_nActiveSkillPagesNumber",
+     "m_nTheNumberOfSkillPagesAvailable"
+    ]
+   },
+   {
+    "struct": "KUserPShopAgencyInfo",
+    "kind": "PutInto",
+    "source": [
+     "m_bIsPShopOpen",
+     "m_wstrAgencyExpirationDate",
+     "m_cShopType",
+     "m_vecSellItemInfo",
+     "m_iUserUID",
+     "m_iUnitUID",
+     "m_wstrNickName",
+     "m_wstrAgencyOpenDate",
+     "m_wstrPersonalShopName",
+     "m_bOnSale"
+    ],
+    "exe": [
+     "m_bIsPShopOpen",
+     "m_wstrAgencyExpirationDate",
+     "m_cShopType",
+     "m_iUserUID",
+     "m_iUnitUID",
+     "m_wstrNickName",
+     "m_wstrAgencyOpenDate",
+     "m_wstrPersonalShopName",
+     "m_bOnSale",
+     "m_vecSellItemInfo"
+    ]
+   },
+   {
+    "struct": "KUserSkillPageData",
+    "kind": "GetFrom",
+    "source": [
+     "m_aEquippedSkill[0]",
+     "m_aEquippedSkill[1]",
+     "m_aEquippedSkill[2]",
+     "m_aEquippedSkill[3]",
+     "m_aEquippedSkillSlotB[0]",
+     "m_aEquippedSkillSlotB[1]",
+     "m_aEquippedSkillSlotB[2]",
+     "m_aEquippedSkillSlotB[3]",
+     "m_usSkillPoint",
+     "m_usCashSkillPoint",
+     "m_vecUserSkillData"
+    ],
+    "exe": [
+     "m_aEquippedSkill",
+     "m_aEquippedSkillSlotB",
+     "m_usSkillPoint",
+     "m_usCashSkillPoint",
+     "m_vecUserSkillData"
+    ]
+   },
+   {
+    "struct": "KUserSkillPageData",
+    "kind": "PutInto",
+    "source": [
+     "m_aEquippedSkill[0]",
+     "m_aEquippedSkill[1]",
+     "m_aEquippedSkill[2]",
+     "m_aEquippedSkill[3]",
+     "m_aEquippedSkillSlotB[0]",
+     "m_aEquippedSkillSlotB[1]",
+     "m_aEquippedSkillSlotB[2]",
+     "m_aEquippedSkillSlotB[3]",
+     "m_usSkillPoint",
+     "m_usCashSkillPoint",
+     "m_vecUserSkillData"
+    ],
+    "exe": [
+     "m_aEquippedSkill",
+     "m_aEquippedSkillSlotB",
+     "m_usSkillPoint",
+     "m_usCashSkillPoint",
+     "m_vecUserSkillData"
+    ]
+   }
+  ],
+  "exe_only": [
+   "KEvent"
+  ],
+  "src_no_exe": [
+   "KDungeonNextStageData",
+   "KECH_GET_SERVERGROUP_LIST_NOT",
+   "KEGS_BOSS_FIELD_LOG_NOT",
+   "KEGS_BUFF_SKILL_INFO_CONVEY_NOT",
+   "KEGS_CHANGE_RANDOM_QUEST_NOT",
+   "KEGS_CUBE_IN_ITEM_MAPPING_NOT",
+   "KEGS_ENTRY_POINT_GET_CHANNEL_LIST_ACK",
+   "KEGS_EXPAND_BANK_SLOT_NOT",
+   "KEGS_FRIEND_POSITION_UPDATE_NOT",
+   "KEGS_GET_MY_BANK_INFO_ACK",
+   "KEGS_GET_WISH_LIST_ACK",
+   "KEGS_JOIN_PARTY_INVITE_DENY_NOT",
+   "KEGS_UPDATE_AUTO_PARTY_BONUS_INFO_NOT",
+   "KEGS_UPDATE_CODE_EVENT_NOT",
+   "KEGS_UPDATE_DUNGEON_STATUS_NOT",
+   "KItemQuantityUpdate",
+   "KKeyboardMappingInfo"
+  ]
+ }
+}

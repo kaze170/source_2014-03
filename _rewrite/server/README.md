@@ -1,0 +1,49 @@
+# Elsword HK 2014-03 server — TS rewrite (Phase 3)
+
+Runs on **Bun ≥ 1.1** as one process: Channel + one GameServer + in-process Login (decision U3). Works with the original HK `x2.exe` (cp949 SPI-0 key).
+
+```sh
+bun install
+cp config.example.toml config.toml        # optional; every key has a default (src/config.ts)
+bun run start                             # channel 9400, GS 9300, NCUDP 9310, TR 9301
+bun test                                  # unit + end-to-end tests (random ports, temp SQLite)
+bun run typecheck
+bun run testclient 127.0.0.1 9400 myid mypw   # headless x2.exe login sequence
+```
+
+To point the real client at it, repack `Config_HK_SERVICE.lua` with the channel IP (decision U6, doc 05 §7.3, `tools/kom_pack.py`) and set `server.publicIP`.
+
+## Layout
+
+| Path | Contents | Docs |
+|---|---|---|
+| `src/net/des.ts` | DES-CBC (Bun native, pure-TS fallback) | 02 §2 |
+| `src/net/security.ts` | SA, SPI-0 keys, KSecureBuffer seal/open | 02 §2–§4 |
+| `src/net/session.ts` | TCP framing, ACCEPT_CONNECTION, heartbeat, auth-fail limit | 02 §5–§6 |
+| `src/net/udp.ts` | NCUDP socket: XPT_PORT_CHECK echo + relay dispatch | 09 §5.4, 10 §7 |
+| `src/net/relay.ts` | UDP relay (CONNECT_RELAY / SET_UID_LIST / PRECONFIG / RELAY) with the U2 / U10 rules | 10 §4.3, §7 |
+| `src/net/tr.ts` | TCP relay :9301 (REG_UID auth, framing limits, broadcast delivery) | 09 §13.6, §13.9 |
+| `src/proto/codec.ts`, `kevent.ts` | KSerializer, KSerBuffer (zlib), KEvent | 03 |
+| `src/proto/gen/*` | **generated** by `../tools/gen_ts_proto.py` (structs, event ids/payloads, NetError) — do not edit | 04 |
+| `src/db/account.ts`, `game.ts` | SQLite AccountDB / GameDB, SPs as functions | 07, 13 |
+| `src/channel/channel.ts` | Channel server (GENERAL/KOGOTP verify, server-group/channel lists) | 09 §2–§4 |
+| `src/login/userlist.ts` | Login user list (duplicate login kick) | 09 §11.1 |
+| `src/game/gameserver.ts` | GS: connect, verify, machine ID, server select, character list, create/delete/nickname, select unit, inventory, village field, deselect | 09 §5–§7, §11–§13 |
+| `src/game/selectunit.ts` | `Query_SelectUnit` + `OnAccountSelectUnitAck` recompute → 1..5_NOT | 09 §13.2–§13.3 |
+| `src/game/inventory.ts` | slot sizes, item placement, inventory NOTs | 09 §7.2 |
+| `src/game/field.ts` | village fields, sector grid, visibility lists, sync broadcast | 09 §13.4–§13.5 |
+| `src/game/room.ts` | in-process Center dungeon room (open, start, loading, stage / sub stage, NPCs, leave, timers) | 11 |
+| `src/game/pvp.ts` | PvP rank (ComputeNewPVPRank, rank for client) | 13 §4.5 |
+| `src/data/gamedata.ts` | loads `../data/gamedata/*.json` (ExpTable, StatTable, skills, maps, fields, filters, GameSysVal, dungeons) | 06 §2.5 |
+| `src/data/dungeon.ts` | DungeonData + STAGE_LIST reader: NPC lists, start positions, next stage, drop times | 06 §2.5, 11 §7 |
+| `src/util/cp950.ts` | nickname byte length under CP_ACP 950 | 09 §12.1 |
+| `src/testkit/client.ts` | Headless client (x2.exe side of the protocol), TR client, `createUnit`, `selectAndEnterVillage`, `enterTutorial`, `leaveRoom` | 09, 11 |
+
+Tests (`test/`): `crypto`, `codec`, `login.e2e` (1a), `unit.e2e` (1b end to end: create/delete/nickname, select, inventory, village with two players, TR rules and framing, CLIENT_QUIT, trade-block notice), `modules` (gamedata, cp950, PvP rank, sectors/field, inventory, SPs, select rules), `room` (dungeon data, DungeonRoom with a fake clock, relay rules), `dungeon.e2e` (tutorial end to end, errors, GM, disconnect / server select / field change from the room, UDP relay on the real socket). `startTestServer` uses random ports and turns on strict encoding (an unknown field name throws).
+
+## Status
+
+* ✅ Milestone 1a: client start → character list (all of doc 09 §2–§6), tested end to end.
+* ✅ Milestone 1b: create / check nickname / change nickname / delete unit, select unit (mission NOTs, 1–5 NOT + ACK), inventory, village entry, sector lists and sync over the TR server 9301, deselect paths. Behaviour notes: doc 09 §12.9, §13.9; decisions: doc 99 M1–M20.
+* ✅ U8 tutorial dungeon: CREATE_TUTORIAL_ROOM → game start → loading → stage / sub stage → NPC create / die → leave → village, the in-process Center room (`src/game/room.ts`), dungeon script data (`src/data/dungeon.ts`) and the UDP relay with the U2 / U10 rules (`src/net/relay.ts`). Behaviour notes: doc 11 §7, doc 10 §7; decisions: doc 99 T1–T7.
+* ⏳ Next: normal dungeons (END_GAME, EXP, drops).

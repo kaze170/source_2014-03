@@ -1,0 +1,305 @@
+[
+ [
+  51,
+  "EGS_STATE_CHANGE_SERVER_SELECT_ACK",
+  "alias",
+  "KPacketOK",
+  {
+   "KPacketOK": 1,
+   "KEGS_STATE_CHANGE_SERVER_SELECT_ACK": 1
+  }
+ ],
+ [
+  104,
+  "EGS_LEAVE_ROOM_ACK",
+  "prefix",
+  "KEGS_LEAVE_ROOM_ACK",
+  {
+   "KEGS_LEAVE_ROOM_ACK": 4,
+   "KEGS_SELECT_REWARD_BOX_ACK": 1,
+   "KPacketOK": 2
+  }
+ ],
+ [
+  143,
+  "EGS_STATE_CHANGE_GAME_START_ACK",
+  "alias",
+  "KPacketOK",
+  {
+   "KPacketOK": 1,
+   "KEGS_STATE_CHANGE_GAME_START_ACK": 1
+  }
+ ],
+ [
+  160,
+  "EGS_REMAINING_PLAY_TIME_NOT",
+  "alias",
+  "float",
+  {
+   "float": 2,
+   "KEGS_REMAINING_PLAY_TIME_NOT": 1
+  }
+ ],
+ [
+  178,
+  "EGS_NPC_UNIT_CREATE_ACK",
+  "prefix",
+  "KPacketOK",
+  {
+   "KPacketOK": 1,
+   "<none>": 1
+  }
+ ],
+ [
+  219,
+  "EGS_GET_ITEM_NOT",
+  "prefix",
+  "KEGS_GET_ITEM_NOT",
+  {
+   "KEGS_GET_ITEM_NOT": 1,
+   "<none>": 1
+  }
+ ],
+ [
+  423,
+  "EGS_APPLY_COUPON_REQ",
+  "REAL",
+  "KEGS_APPLY_COUPON_REQ",
+  {
+   "KEGS_APPLY_COUPON_REQ": 1,
+   "KPurchaseCoupon": 2
+  }
+ ],
+ [
+  586,
+  "EGS_CHAR_LEVEL_UP_NOT",
+  "prefix",
+  "KEGS_CHAR_LEVEL_UP_NOT",
+  {
+   "<none>": 1,
+   "KEGS_CHAR_LEVEL_UP_NOT": 2
+  }
+ ],
+ [
+  952,
+  "EGS_BATTLE_FIELD_DANGEROUS_VALUE_NOT",
+  "none",
+  "<none>",
+  {
+   "<none>": 1,
+   "KEGS_BATTLE_FIELD_DANGEROUS_VALUE_NOT": 1
+  }
+ ],
+ [
+  977,
+  "EGS_CHECK_EXIST_MONSTER_UID_ACK",
+  "prefix",
+  "KEGS_CHECK_EXIST_MONSTER_UID_ACK",
+  {
+   "KEGS_CHECK_EXIST_MONSTER_UID_ACK": 1,
+   "<none>": 1
+  }
+ ],
+ [
+  1118,
+  "EGS_USE_FINALITY_SKILL_ACK",
+  "prefix",
+  "KEGS_USE_FINALITY_SKILL_ACK",
+  {
+   "KEGS_USE_FINALITY_SKILL_ACK": 1,
+   "<none>": 1
+  }
+ ],
+ [
+  1326,
+  "DBE_SERVER_ON_ACK",
+  "REAL",
+  "KDBE_LOGIN_SERVER_ON_ACK",
+  {
+   "KDBE_LOGIN_SERVER_ON_ACK": 4,
+   "KDBE_CHANNEL_SERVER_ON_ACK": 2,
+   "KDBE_GAME_SERVER_ON_ACK": 2,
+   "KDBE_CENTER_SERVER_ON_ACK": 2
+  }
+ ],
+ [
+  1331,
+  "DBE_UPDATE_SERVER_INFO_ACK",
+  "prefix",
+  "KServerList",
+  {
+   "<none>": 4,
+   "KServerList": 6
+  }
+ ],
+ [
+  1564,
+  "ERM_SQUARE_LIST_INFO_NOT",
+  "REAL",
+  "KERM_SQUARE_LIST_INFO_NOT",
+  {
+   "KERM_SQUARE_LIST_INFO_NOT": 2,
+   "UidType": 2
+  }
+ ],
+ [
+  1592,
+  "ERM_PARTY_OPEN_DUNGEON_ROOM_NOT",
+  "prefix",
+  "KERM_PARTY_OPEN_DUNGEON_ROOM_NOT",
+  {
+   "KERM_PARTY_OPEN_DUNGEON_ROOM_NOT": 1,
+   "KEGS_PARTY_GAME_START_NOT": 1
+  }
+ ],
+ [
+  1758,
+  "ENX_BT_PURCHASE_ITEM_ACK",
+  "REAL",
+  "KENX_BT_PURCHASE_ITEM_ACK",
+  {
+   "KEGS_BUY_CASH_ITEM_ACK": 1,
+   "KENX_BT_PURCHASE_ITEM_ACK": 2
+  }
+ ],
+ [
+  1760,
+  "ENX_BT_PURCHASE_GIFT_ACK",
+  "REAL",
+  "KENX_BT_PURCHASE_GIFT_ACK",
+  {
+   "KEGS_PRESENT_CASH_ITEM_ACK": 1,
+   "KENX_BT_PURCHASE_GIFT_ACK": 2
+  }
+ ],
+ [
+  1786,
+  "ENX_BT_REFUND_ACK",
+  "REAL",
+  "KENX_BT_REFUND_ACK",
+  {
+   "KEGS_CASH_ITEM_REFUND_ACK": 1,
+   "KENX_BT_REFUND_ACK": 2
+  }
+ ],
+ [
+  1797,
+  "ERM_UPDATE_SQUARE_PERSONAL_SHOP_INFO_NOT",
+  "REAL",
+  "KSquarePersonalShopInfo",
+  {
+   "KEGS_UPDATE_SQUARE_PERSONAL_SHOP_INFO_NOT": 1,
+   "KSquarePersonalShopInfo": 2
+  }
+ ],
+ [
+  1876,
+  "ELG_DEL_TUTORIAL_NOT",
+  "REAL",
+  "KELG_DEL_TUTORIAL_NOT",
+  {
+   "KELG_DEL_TUTORIAL_NOT": 2,
+   "KEGS_DEL_TUTORIAL_NOT": 1
+  }
+ ],
+ [
+  1995,
+  "ERM_CHAR_LEVEL_UP_NOT",
+  "REAL",
+  "KERM_CHAR_LEVEL_UP_NOT",
+  {
+   "KEGS_CHAR_LEVEL_UP_NOT": 1,
+   "KERM_CHAR_LEVEL_UP_NOT": 2
+  }
+ ],
+ [
+  2249,
+  "EPM_PARTY_GAME_START_ACK",
+  "prefix",
+  "KEPM_PARTY_GAME_START_ACK",
+  {
+   "KEPM_PARTY_GAME_START_ACK": 1,
+   "KEGS_PARTY_GAME_START_ACK": 1
+  }
+ ],
+ [
+  2349,
+  "ELG_ADMIN_SHOW_ED_CHEAT_REQ",
+  "REAL",
+  "KEGS_ADMIN_SHOW_ED_CHEAT_REQ",
+  {
+   "KEGS_ADMIN_SHOW_ED_CHEAT_REQ": 2,
+   "KELG_ADMIN_SHOW_ED_CHEAT_REQ": 1
+  }
+ ],
+ [
+  2350,
+  "ELG_ADMIN_SHOW_ED_CHEAT_ACK",
+  "REAL",
+  "KELG_ADMIN_SHOW_ED_CHEAT_ACK",
+  {
+   "KELG_ADMIN_SHOW_ED_CHEAT_ACK": 2,
+   "KEGS_ADMIN_SHOW_ED_CHEAT_ACK": 1
+  }
+ ],
+ [
+  2452,
+  "EGB_UPDATE_WORLD_BUFF_NOT",
+  "REAL",
+  "KEGB_UPDATE_WORLD_BUFF_NOT",
+  {
+   "KEGS_UPDATE_WORLD_BUFF_NOT": 1,
+   "KEGB_UPDATE_WORLD_BUFF_NOT": 2
+  }
+ ],
+ [
+  2830,
+  "ERM_CHANGE_GAME_STAT_INFO_IN_ROOM_NOT",
+  "REAL",
+  "KRoomUserInfo",
+  {
+   "KEGS_CHANGE_GAME_STAT_INFO_IN_ROOM_NOT": 1,
+   "KRoomUserInfo": 2
+  }
+ ],
+ [
+  2849,
+  "ERM_COUPLE_MAKING_SUCCESS_NOT",
+  "REAL",
+  "KERM_COUPLE_MAKING_SUCCESS_NOT",
+  {
+   "KERM_COUPLE_MAKING_SUCCESS_NOT": 4,
+   "KEGS_COUPLE_MAKING_SUCCESS_NOT": 1
+  }
+ ],
+ [
+  2863,
+  "ELG_ADD_WEDDING_HALL_INFO_NOT",
+  "REAL",
+  "KDBE_LOAD_WEDDING_HALL_INFO_ACK",
+  {
+   "KDBE_LOAD_WEDDING_HALL_INFO_ACK": 2,
+   "KELG_ADD_WEDDING_HALL_INFO_NOT": 2
+  }
+ ],
+ [
+  3013,
+  "EGB_BATTLE_FIELD_BOSS_INFO_NOT",
+  "prefix",
+  "KEGB_BATTLE_FIELD_BOSS_INFO_NOT",
+  {
+   "KEGB_BATTLE_FIELD_BOSS_INFO_NOT": 2,
+   "<none>": 2
+  }
+ ],
+ [
+  3050,
+  "DBE_GET_CREATE_UNIT_TODAY_COUNT_REQ",
+  "REAL",
+  "KDBE_GET_CREATE_UNIT_TODAY_COUNT_REQ",
+  {
+   "KDBE_GET_CREATE_UNIT_TODAY_COUNT_REQ": 2,
+   "KEGS_GET_CREATE_UNIT_TODAY_COUNT_ACK": 2
+  }
+ ]
+]

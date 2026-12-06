@@ -1,0 +1,49 @@
+# D4 batch 1：登入 → 進村莊 流程中的 DB handler（sp_flow.py --list）
+# Channel
+KncWX2Server/ChannelServer/ChannelLogDBThread.cpp:312
+KncWX2Server/ChannelServer/ChannelLogDBThread.cpp:715
+KncWX2Server/ChannelServer/ChannelLogDBThread.cpp:848
+KncWX2Server/ChannelServer/ChannelAccountDBThread.cpp:DBE_CH_USER_GENERAL_LOGIN_REQ
+KncWX2Server/ChannelServer/ChannelAccountDBThread.cpp:DBE_CH_USER_KOGOTP_LOGIN_REQ
+KncWX2Server/ChannelServer/ChannelAccountDBThread.cpp:DBE_CHECK_ACCOUNT_BLOCK_LIST_REQ
+# Login
+KncWX2Server/LoginServer/LoginAccountDBThread.cpp:ELG_NEXON_USER_AUTHENTICATE_REQ
+KncWX2Server/LoginServer/LoginAccountDBThread.cpp:ELG_CHANNEL_CHANGE_NEXON_USER_AUTHENTICATE_REQ
+KncWX2Server/LoginServer/LoginAccountDBThread.cpp:DBE_UPDATE_IS_LOGIN_NOT
+KncWX2Server/LoginServer/LoginAccountDBThread.cpp:DBE_CHECK_ACCOUNT_BLOCK_LIST_REQ
+KncWX2Server/LoginServer/LoginGameDBThread.cpp:1566
+KncWX2Server/LoginServer/LoginGameDBThread.cpp:3188
+KncWX2Server/LoginServer/LoginGameDBThread.cpp:3404
+# GS game DB
+KncWX2Server/GameServer/GSGameDBThread.cpp:Query_SelectUnit
+KncWX2Server/GameServer/GSGameDBThread.cpp:Query_GetInventory
+KncWX2Server/GameServer/GSGameDBThread.cpp:DBE_MY_UNIT_AND_INVENTORY_INFO_LIST_REQ
+KncWX2Server/GameServer/GSGameDBThread.cpp:DBE_GAME_CREATE_UNIT_REQ
+KncWX2Server/GameServer/GSGameDBThread.cpp:DBE_GAME_DELETE_UNIT_REQ
+KncWX2Server/GameServer/GSGameDBThread.cpp:DBE_CHANGE_NICK_NAME_REQ
+KncWX2Server/GameServer/GSGameDBThread.cpp:25090
+KncWX2Server/GameServer/GSGameDBThread.cpp:25150
+# GS account DB
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_ACCOUNT_CREATE_UNIT_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_ACCOUNT_SELECT_UNIT_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_CHANNEL_CHANGE_ACCOUNT_SELECT_UNIT_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_UPDATE_LOGIN_TIME_NOT
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_RECOMMEND_USER_NOT
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_GET_PURE_SECOND_SECURITY_INFO_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_GET_SECOND_SECURITY_INFO_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_SEUCCESS_SECOND_SECURITY_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_FAILED_SECOND_SECURITY_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_CREATE_SECOND_SECURITY_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_DELETE_SECOND_SECURITY_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:DBE_CHANGE_SECOND_SECURITY_PW_REQ
+KncWX2Server/GameServer/GSAccountDBThread.cpp:2639
+KncWX2Server/GameServer/GSAccountDBThread.cpp:2730
+# GS log DB
+KncWX2Server/GameServer/GSLogDBThread.cpp:849
+KncWX2Server/GameServer/GSLogDBThread.cpp:1272
+# 進村莊時／流程中附帶的 log 與清單
+KncWX2Server/GameServer/GSGameDBThread.cpp:DBE_GET_WISH_LIST_REQ
+KncWX2Server/GameServer/GSLogDBThread.cpp:DBE_CHARACTER_LEVELUP_NOT
+KncWX2Server/GameServer/GSLogDBThread.cpp:ELOG_USER_CHARACTER_LOG_NOT
+KncWX2Server/GameServer/GSLogDBThread.cpp:ELOG_CHANGE_NICK_NAME_NOT
+KncWX2Server/GameServer/GSLogDBThread.cpp:DBE_DELETE_UNIT_STAT_NOT

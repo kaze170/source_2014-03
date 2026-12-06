@@ -1,0 +1,107 @@
+{
+ "UnitTemplet": {
+  "source": "client/UnitTemplet.lua",
+  "calls": 55,
+  "sha256": "58784d336981a24a6123b8873d0cf75860909f57e27d693d9dcf26d9b1f4c768"
+ },
+ "ExpTable": {
+  "source": "client/ExpTable.lua",
+  "calls": 80,
+  "sha256": "c8d3747f05171971fee527a81e117060effd587b9878201e14caa3e26d3243fa"
+ },
+ "SpiritTable": {
+  "source": "client/SpiritTable.lua",
+  "calls": 81,
+  "sha256": "2868df2687946f07bd8695b4f1f1f4794a079984991a6a61efd1e44d630d70fa"
+ },
+ "SkillData": {
+  "source": "client/SkillData.lua",
+  "calls": 52,
+  "sha256": "e7112efc6f7f6bf54e8dd19d1435ffdfc4d95c538c6cf5dcc58dee38d7b80051"
+ },
+ "NewSkillTempletVer2": {
+  "source": "client/NewSkillTempletVer2.lua",
+  "calls": 544,
+  "sha256": "a716635a0a13aef84f93ae0d36e75002c99683fcc53612eb83ee76362a3c64ed"
+ },
+ "StringFilter": {
+  "source": "client/StringFilter.lua",
+  "calls": 1163,
+  "sha256": "28d034d7d312fccb4ace1be6116ca601aa661024d5b429e90632ae8c9d724e8d"
+ },
+ "BattleFieldData": {
+  "source": "client/BattleFieldData.lua",
+  "calls": 27,
+  "sha256": "45f0447933e1910a4e40ef1ed2476556e87109b685898f13eb40382168b7a3e8"
+ },
+ "DungeonData": {
+  "source": "client/DungeonData.lua",
+  "calls": 229,
+  "sha256": "96cc9360a564146b583f3827392ecb4527099e850ce1fd7bb05f501973f7794b"
+ },
+ "StatTable": {
+  "source": "tw/StatTable.lua",
+  "calls": 4212,
+  "sha256": "014a2232342f4463f21da38c43d7d52d3c547f38763549a9d1c9807bf4bc72fb"
+ },
+ "MapData": {
+  "source": "tw/MapData.lua",
+  "calls": 16,
+  "sha256": "d6b477b54f05e438bc809cbf834fefbcdbad2d2b2746b30cd163c6c2d5a9e291"
+ },
+ "FieldData": {
+  "source": "tw/FieldData.lua",
+  "calls": 21,
+  "sha256": "f898d602b26ec2e13adb2a43b9ec0b21c8c73335c41ec5f8b514f7eea92e0b5c"
+ },
+ "PvpNpcData": {
+  "source": "tw/PvpNpcData.lua",
+  "calls": 497,
+  "sha256": "412ff11002a2e089b5fa1bb442ae26efbc8fb229b8f206edc88643bacaa88f30"
+ },
+ "GameSysValTable": {
+  "source": "tw/GameSysValTable.lua",
+  "calls": 5,
+  "sha256": "58315d7dba45c0d1802edcc1c92f9eaad3f752166287724d14ed781cbb87c866"
+ },
+ "DropTable": {
+  "source": "tw/DropTable.lua",
+  "calls": 3722,
+  "sha256": "bf93e37139ff0b339d8e2995a2e7f3e5cb69563815a1683fd6e2ba65c60a2d57"
+ },
+ "DropData": {
+  "source": "tw/DropData.lua",
+  "calls": 21,
+  "sha256": "fb7f5b07d7ec494e3a048419ff6d66edbe3c9c91f37071a60e4dd2c950918f35"
+ },
+ "NpcExpTable": {
+  "source": "tw/NpcExpTable.lua",
+  "calls": 80,
+  "sha256": "c4f9a54d3fcd0557a421e6e5f3367b959cb06fff96e36834b7bbb3e14708116d"
+ },
+ "StaticDropTable": {
+  "source": "tw/StaticDropTable.lua",
+  "calls": 144,
+  "sha256": "ffe86d7153ab23935499e5b75101da0d8dedd2c8c7cb62808ed448f0686ccfc0"
+ },
+ "EnchantTable": {
+  "source": "tw/EnchantTable.lua",
+  "calls": 10,
+  "sha256": "604a03b3ac05858c3c2673d665417ce2bb6d83fb88de608ff8bf4fd61d66ef46"
+ },
+ "NPCTemplet": {
+  "source": "client/NPCTemplet.lua",
+  "calls": 1850,
+  "sha256": "75922c822623f56b2017df632135a5e683c7b94b2781097ce3e96947dead02c4"
+ },
+ "DungeonScripts": {
+  "source": "client/<DungeonData.lua dataFileName>",
+  "calls": 214,
+  "sha256": "7d740edb9a6dcd161e7b746c4623f6901935cda28b90dfdbe7198bf71bad30bb"
+ },
+ "Items": {
+  "source": "client/item.kim",
+  "calls": 57106,
+  "sha256": "08ad75609b2ff4bd8c34cb564e2b4ca7ae6309eb58012af8674cd0a399c25711"
+ }
+}
