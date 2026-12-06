@@ -38,15 +38,15 @@ const QUEST_ITEM = 90980; // IT_QUEST, SPT_NONE
 const MATERIAL = 61205;  // PT_QUANTITY 300, 1000 ED
 
 describe('item templets and tables (doc 17 §1)', () => {
-  test('new templet fields; m_byDefMagicRelLV is always 0 (§1.2)', () => {
+  test('new templet fields; m_byDefMagicRelLV uses the kim value (U9, §1.2)', () => {
     const s = templ(SWORD)!;
     expect([s.price, s.shopPriceType, s.useCondition, s.stat.atkP, s.isCommon]).toEqual([16800, SPT.GP, 2, 262, false]);
     expect(s.repairED).toBeCloseTo(1.2, 5);
     const c = templ(COMMON)!;
     expect([c.relLv.atkP, c.relLv.atkM, c.relLv.defM, c.isCommon]).toEqual([14, 14, 0, true]);
     expect(templ(POTION)!.coolTime).toBe(30);
-    // a templet whose only relation level is the magic defence one is not common
-    for (const t of gd.items.values()) expect(t.relLv.defM).toBe(0);
+    expect(templ(30224)!.relLv).toEqual({ hp: 0, atkP: 0, atkM: 0, defP: 9, defM: 9 });
+    expect([...gd.items.values()].filter(t => t.relLv.defM !== 0).length).toBe(399); // doc 05 §9.1
   });
   test('ShopItem / EnchantTable / CharacterStatTable / EDInventoryExpand', () => {
     expect(gd.npcSellItems.size).toBeGreaterThan(300);
@@ -227,6 +227,13 @@ describe('equipped stat (doc 17 §3)', () => {
     expect(b.equippedStat(ELSWORD, templ, gd.charStat, gd.enchantRate).m_iAtkPhysic).toBe(0); // Lv 10 < 12
     const z = inv([{ uid: 1n, id: STARTER, cat: ST.E_EQUIP, slot: 9, e: 0 }]);
     expect(z.equippedStat(lv12, templ, gd.charStat, gd.enchantRate).m_iAtkPhysic).toBe(0); // endurance 0
+    // common item with a magic defence relation level (U9): DefMagic is computed like DefPhysic
+    const t = templ(30224)!;
+    const ctx: UnitCtx = { level: t.useLevel, unitClass: t.unitClass || 1, unitType: t.unitType || 1 };
+    const A = gd.charStat.unitType.get(ctx.unitType)!, C = gd.charStat.eqip.get(t.eqipPosition)!;
+    const d = inv([{ uid: 1n, id: 30224, cat: ST.E_EQUIP, slot: 3, e: 10000 }]).equippedStat(ctx, templ, gd.charStat, gd.enchantRate);
+    expect(d.m_iDefMagic).toBe(calcAtkDefStat(A.defM, A.defM, C.defM, t.useLevel, 9));
+    expect(d.m_iDefMagic).toBeGreaterThan(0);
   });
 });
 

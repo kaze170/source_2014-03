@@ -22,7 +22,7 @@
 
 ### 1.2 `m_byDefMagicRelLV` 的 key
 
-XSLItemManager.cpp L273 讀的 key 是 `"m_byDefMagicRelLV "`（尾端多一個空白），所以伺服器上這一項永遠是 0。TS 照做：`relLv.defM` 固定 0，`isCommon` = 其他四項任一 ≠ 0（L281，在歸零之後判斷）。client 的計算可能不同，但 GS 送給房間的 `m_kGameStat` 以伺服器為準。
+原版 XSLItemManager.cpp L273 讀的 key 是 `"m_byDefMagicRelLV "`（尾端多一個空白），所以原版伺服器上這一項永遠是 0，client 則讀到正確的值（05 §9.1）。依 U9／U1 修正：TS 用 kim 的值（399 個道具 ≠ 0），`isCommon` = 五項任一 ≠ 0（沒有道具只有這一項非 0，判定結果與原版相同）。影響：這些通用道具的魔防在 `m_kGameStat` 裡不再是 0，與 client 的計算一致。
 
 ### 1.3 ITEM_GRADE
 
@@ -113,7 +113,7 @@ ACK `{m_iCategoryType, m_vecUpdatedInventorySlot = 整個分類的 UID（空格 
 |---|---|---|
 | M5-1 | 資料來源 | Item templet 用 client `item.kim`（42 欄）；販賣清單／能力值表用 client lua；強化倍率、背包擴充費用用 TW lua（HK 沒有 EDInventoryExpand.lua） |
 | M5-2 | DB 往返 | DBE_* 改成同步 SQLite：位置、數量、刪除、新道具、擴充格數都在送 ACK 前寫入；失敗只記 log（擴充寫入失敗回 `ERR_ODBC_01`） |
-| M5-3 | `m_byDefMagicRelLV` | 照伺服器的 key 錯字，固定 0（§1.2） |
+| M5-3 | `m_byDefMagicRelLV` | 依 U9 修正，用 kim 的值（§1.2） |
 | M5-4 | IsInventoryOnly | item.kim 沒有這個欄位，視為 false |
 | M5-5 | 修理折扣 | 0（活動、稱號、buff 折扣不在 v1） |
 | M5-6 | 能力值 | 只有 m_kStat + 裝備（templet／通用公式 × 強化倍率）；被動技能、稱號、寵物、套裝、插槽不算 |

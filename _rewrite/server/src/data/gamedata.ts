@@ -83,8 +83,8 @@ export interface ItemTemplet {
   /** m_Stat (float) */
   stat: Stat5;
   /**
-   * m_kStatRelationLevel as the server reads it: the magic defence level is always 0 because Item.lua is read with the
-   * key "m_byDefMagicRelLV " (trailing space, XSLItemManager.cpp L279; doc 17 §1.2)
+   * m_kStatRelationLevel with the kim values. The original server reads the magic defence level with the key
+   * "m_byDefMagicRelLV " (trailing space, XSLItemManager.cpp L273) so it is always 0 there; fixed per U9 (doc 17 §1.2)
    */
   relLv: Stat5;
   /** SStatRelationLevel::m_bIsCommonItem: any relation level ≠ 0 */
@@ -198,7 +198,7 @@ export class GameData {
     for (const r of rows) {
       const id = n(r, ix.id);
       if (this.items.has(id)) continue;
-      const relLv = { ...s5(r, ix.rl), defM: 0 }; // "m_byDefMagicRelLV " (doc 17 §1.2)
+      const relLv = s5(r, ix.rl); // the server's "m_byDefMagicRelLV " key typo is fixed (U9, doc 17 §1.2)
       this.items.set(id, {
         id, type: n(r, ix.type), grade: n(r, ix.grade), periodType: n(r, ix.period), eqipPosition: n(r, ix.pos), fashion: n(r, ix.fashion) !== 0,
         isPcBang: n(r, ix.pc) !== 0, quantity: n(r, ix.q), endurance: n(r, ix.e), enduranceDamageMin: n(r, ix.dmin), enduranceDamageMax: n(r, ix.dmax),
@@ -207,7 +207,7 @@ export class GameData {
         price: n(r, ix.price), pricePvPPoint: n(r, ix.pvp), shopPriceType: n(r, ix.spt), buyPvpRankCondition: n(r, ix.rank), setId: n(r, ix.set),
         repairED: Math.fround(n(r, ix.rED)), repairVP: n(r, ix.rVP), useType: n(r, ix.useType), useCondition: n(r, ix.useCond), coolTime: n(r, ix.cool),
         buffId: n(r, ix.buff), itemLevel: n(r, ix.ilv), canUseInventory: n(r, ix.inv) !== 0, noEquip: n(r, ix.noEq) !== 0,
-        stat: s5(r, ix.st), relLv, isCommon: relLv.hp !== 0 || relLv.atkP !== 0 || relLv.atkM !== 0 || relLv.defP !== 0,
+        stat: s5(r, ix.st), relLv, isCommon: relLv.hp !== 0 || relLv.atkP !== 0 || relLv.atkM !== 0 || relLv.defP !== 0 || relLv.defM !== 0,
       });
     }
   }
